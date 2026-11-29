@@ -599,17 +599,31 @@ def apply(config_path, result, policy):
             change("coffee-lake-h-reserved-page", "", "UEFI > ReservedMemory 0x1000C0000 (64 KB)",
                    "seven panics on one physical page across Coffee Lake-H laptops: a firmware range macOS must not use")
 
-    # SSDT-PLUG-ALT declares 64 Haswell-era Intel processors for XCPM. On a Ryzen it makes macOS count ghost CPUs and the
-    # AM5 boards that load it hang right after "CoreAnalyticsHub start completed" (1401 #21: the owner's fix was to turn
-    # it off). XCPM power management is Intel-only, so an AMD machine never needs any SSDT-PLUG table.
+    # SSDT-PLUG.aml only injects Intel XCPM plugin-type=1, and OpenCore's static sample SSDT-PLUG-ALT.aml declares 64
+    # dummy processors that cause ghost CPUs on AMD (1401 #21). OpCore-Simplify's generated SSDT-PLUG-ALT.aml (OEM "ZPSS",
+    # table ID "CpuPlugA") instead mirrors only the board's own ACPI0007 devices as legacy Processor objects; turning it
+    # off hangs AM5 and B550/ACPI0007-only AMD boards right after "CoreAnalyticsHub start completed" (1401 #178, #176).
     if cpu.get("Manufacturer") == "AMD":
+        acpi_dir = os.path.join(os.path.dirname(config_path), "ACPI")
+
+        def _is_generated_plug_alt(rel_path):
+            if os.path.basename(rel_path).upper() != "SSDT-PLUG-ALT.AML":
+                return False
+            try:
+                with open(os.path.join(acpi_dir, rel_path), "rb") as af:
+                    hdr = af.read(24)
+                return len(hdr) >= 24 and hdr[:4] == b"SSDT" and hdr[10:14] == b"ZPSS" and hdr[16:24] == b"CpuPlugA"
+            except OSError:
+                return False
+
         plug = [e for e in cfg.get("ACPI", {}).get("Add", []) if isinstance(e, dict) and e.get("Enabled")
-                and os.path.basename(str(e.get("Path") or "")).upper().startswith("SSDT-PLUG")]
+                and os.path.basename(str(e.get("Path") or "")).upper().startswith("SSDT-PLUG")
+                and not _is_generated_plug_alt(str(e.get("Path") or ""))]
         for e in plug:
             e["Enabled"] = False
         if plug:
             change("amd-ssdt-plug-off", ", ".join(str(e["Path"]) for e in plug), "Enabled=False",
-                   "the Intel processor-declaration table gives an AMD machine ghost CPUs and hangs AM5 boards")
+                   "Intel XCPM SSDT-PLUG or generic SSDT-PLUG-ALT template is not used on AMD")
 
     # Whitelist entries are inert whenever DevirtualiseMmio is off. This includes configurations whose quirk was
     # already off before the policy pass; ocvalidate rejects enabled entries in either case.
