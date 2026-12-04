@@ -1,6 +1,6 @@
 {
-  "baseline_url": "https://github.com/nullmoth/1401/releases/download/v1.14.3/1401-Windows-1.14.3.zip",
-  "baseline_sha256": "e287bf4b09805dbf697f915fa6867a15a422764c46b8733dfd9f46bc0e6043b6",
+  "baseline_url": "https://github.com/nullmoth/1401/releases/download/v3.1/1401-Windows-3.1.0.zip",
+  "baseline_sha256": "db0121d1dbec70770d5fe27be42cb3610c11306a1384d4acbb53f304528513f8",
   "driver_release": "v3.2",
   "mac_asset": "1401-Mac-3.2.zip",
   "mac_sha256": "ab6d75bab80b898c84e768ba7204435f0d2156809d3ba0adacd3e59ed67951d8",
