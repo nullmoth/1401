@@ -1,5 +1,6 @@
-"""AMD laptops: the 0xFF000000 region stays at its address (type-14 fault at 0xFF00004C, 1401 #147), and the Intel
-SSDT-PLUG tables never load on an AMD machine (AM5 hang after CoreAnalyticsHub, 1401 #21)."""
+"""AMD laptops: the 0xFF000000 region stays at its address (type-14 fault at 0xFF00004C, 1401 #147), and Intel
+SSDT-PLUG / generic SSDT-PLUG-ALT tables stay off on AMD (#21) while OpCore-Simplify's per-machine CpuPlugA
+SSDT-PLUG-ALT.aml stays enabled (#178, #176)."""
 import os
 import plistlib
 import tempfile
@@ -8,8 +9,17 @@ import unittest
 from p1401 import engine, policy
 
 
-def build(cpu_name, platform, devirt=True, add=None, vendor="AMD", wl=None):
+def _ssdt_header(oem_id, oem_table_id):
+    return b"SSDT" + (36).to_bytes(4, "little") + b"\x02\x00" + oem_id.ljust(6, b"\x00")[:6] + oem_table_id.ljust(8, b"\x00")[:8] + bytes(12)
+
+
+def build(cpu_name, platform, devirt=True, add=None, vendor="AMD", wl=None, acpi_files=None):
     t = tempfile.mkdtemp()
+    if acpi_files:
+        os.makedirs(os.path.join(t, "ACPI"), exist_ok=True)
+        for name, data in acpi_files.items():
+            with open(os.path.join(t, "ACPI", name), "wb") as af:
+                af.write(data)
     path = os.path.join(t, "config.plist")
     cfg = {"NVRAM": {"Add": {}, "Delete": {}}, "Kernel": {"Add": [], "Patch": [], "Quirks": {}},
            "Booter": {"Quirks": {"DevirtualiseMmio": devirt, "SetupVirtualMap": True}, "MmioWhitelist": wl or []}, "Misc": {},
@@ -27,6 +37,8 @@ def build(cpu_name, platform, devirt=True, add=None, vendor="AMD", wl=None):
 ZEN4_LAPTOP = "AMD Ryzen 9 8945HX with Radeon Graphics"
 ZEN4_DESKTOP = "AMD Ryzen 7 7800X3D 8-Core Processor"
 PLUG = [{"Comment": "", "Enabled": True, "Path": "SSDT-PLUG-ALT.aml"}, {"Comment": "", "Enabled": True, "Path": "SSDT-EC.aml"}]
+GENERATED_PLUG_ALT = {"SSDT-PLUG-ALT.aml": _ssdt_header(b"ZPSS", b"CpuPlugA")}
+GENERIC_PLUG_ALT = {"SSDT-PLUG-ALT.aml": _ssdt_header(b"ACDT", b"CpuPlugA")}
 
 
 class AmdLaptopMmio(unittest.TestCase):
@@ -52,11 +64,21 @@ class AmdLaptopMmio(unittest.TestCase):
 
 
 class AmdPlugOff(unittest.TestCase):
-    def test_ssdt_plug_alt_is_off_on_amd_and_other_tables_stay_on(self):
+    def test_generated_cpupluga_ssdt_plug_alt_stays_on_amd(self):
         for name, platform in ((ZEN4_DESKTOP, "Desktop"), (ZEN4_LAPTOP, "Laptop")):
-            cfg, rules = build(name, platform, add=[dict(e) for e in PLUG])
+            cfg, rules = build(name, platform, add=[dict(e) for e in PLUG], acpi_files=GENERATED_PLUG_ALT)
+            self.assertEqual({e["Path"]: e["Enabled"] for e in cfg["ACPI"]["Add"]}, {"SSDT-PLUG-ALT.aml": True, "SSDT-EC.aml": True})
+            self.assertNotIn("amd-ssdt-plug-off", rules)
+
+    def test_generic_ssdt_plug_alt_and_ssdt_plug_are_off_on_amd(self):
+        for name, platform in ((ZEN4_DESKTOP, "Desktop"), (ZEN4_LAPTOP, "Laptop")):
+            cfg, rules = build(name, platform, add=[dict(e) for e in PLUG], acpi_files=GENERIC_PLUG_ALT)
             self.assertEqual({e["Path"]: e["Enabled"] for e in cfg["ACPI"]["Add"]}, {"SSDT-PLUG-ALT.aml": False, "SSDT-EC.aml": True})
             self.assertIn("amd-ssdt-plug-off", rules)
+        plain = [{"Comment": "", "Enabled": True, "Path": "SSDT-PLUG.aml"}, {"Comment": "", "Enabled": True, "Path": "SSDT-EC.aml"}]
+        cfg, rules = build(ZEN4_DESKTOP, "Desktop", add=plain)
+        self.assertEqual({e["Path"]: e["Enabled"] for e in cfg["ACPI"]["Add"]}, {"SSDT-PLUG.aml": False, "SSDT-EC.aml": True})
+        self.assertIn("amd-ssdt-plug-off", rules)
 
     def test_intel_keeps_its_plug_table(self):
         cfg, rules = build("Intel(R) Core(TM) i7-4770K", "Desktop", add=[dict(e) for e in PLUG], vendor="Intel")
