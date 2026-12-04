@@ -30,6 +30,22 @@ _NVMEFIX = (
     (re.compile(r"\bOM[38]P[DG]P[34]\b", re.I), "Kingston OM-series"),
 )
 
+# NVMe drives whose uploaded macOS panics name the controller ("nvme: 3rd party NVMe controller": identify or write
+# timeout, loss of MMIO space). Warning only: NVMeFix does not cover a controller timeout and is capped below macOS 27.
+# Matched by model name; the family entries (Longsys, Lexar) include working models, so the text says "may".
+_PANICS = (
+    (re.compile(r"\b9100 PRO\b", re.I), "Samsung SSD 9100 PRO"),
+    (re.compile(r"\bSN350\b", re.I), "WD Green SN350"),
+    (re.compile(r"\bGAMMIX S70\b", re.I), "XPG GAMMIX S70"),
+    (re.compile(r"\bZHITAI\b|\bTiPro ?7000\b", re.I), "ZHITAI TiPro7000"),
+    (re.compile(r"\bRocket 4 Plus\b", re.I), "Sabrent Rocket 4 Plus"),
+    (re.compile(r"\bAG4512G\b", re.I), "Gigabyte AG4512G"),
+    (re.compile(r"\bCT\d+P310", re.I), "Crucial P310"),
+    (re.compile(r"\bSSSTC\b|\bCL1-\w+", re.I), "SSSTC CL1"),
+    (re.compile(r"\bE2M2\b", re.I), "E2M2"),
+    (re.compile(r"\bLongsys\b|\bLexar\b", re.I), "Longsys / Lexar"),
+)
+
 
 def _fixed_drives(raw_hardware):
     """(name, model) for every internal (non-USB) drive the scan recorded. USB is the install stick, never the target."""
@@ -65,6 +81,16 @@ def unseen_drives(raw_hardware):
     return seen
 
 
+def panic_drives(raw_hardware):
+    """Internal drives of a family whose uploaded macOS panics name the NVMe controller (label, de-duplicated)."""
+    seen = []
+    for _, model in _fixed_drives(raw_hardware):
+        label = _match(model, _PANICS)
+        if label and label not in seen:
+            seen.append(label)
+    return seen
+
+
 def wants_nvmefix(raw_hardware):
     return any(_match(model, _NVMEFIX) for _, model in _fixed_drives(raw_hardware))
 
@@ -83,6 +109,10 @@ def warning(raw_hardware):
         where = "the only internal drive is" if not any_supported_fixed_drive(raw_hardware) else "an internal drive is"
         parts.append("The macOS installer does not detect " + ", ".join(unseen)
                      + " (" + where + " this family); install macOS to a different SSD if no disk appears.")
+    panics = panic_drives(raw_hardware)
+    if panics:
+        parts.append("macOS may panic with " + ", ".join(panics) + " (nvme: 3rd party NVMe controller). If the install "
+                     "stops with that panic, install macOS to another SSD or use another model; this drive stays installable.")
     if wants_nvmefix(raw_hardware):
         parts.append("This PC has an OEM NVMe drive that can drop out under macOS power management; the build enables "
                      "NVMeFix for it.")

@@ -215,7 +215,7 @@ class DohFallback(unittest.TestCase):
         def urlopen(req, timeout=0):
             seen.append(req.full_url)
             raise urllib.error.URLError(ssl.SSLEOFError(8, "EOF occurred in violation of protocol"))
-        with mock.patch("urllib.request.urlopen", urlopen):
+        with mock.patch("urllib.request.urlopen", urlopen), mock.patch.object(apple, "_via_curl", return_value=None):
             with self.assertRaises(apple.AppleError) as cm:
                 apple._open("http://osrecovery.apple.com/", {}, sleep=lambda s: None)
         self.assertIn("https://osrecovery.apple.com/", seen)

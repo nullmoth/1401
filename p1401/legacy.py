@@ -280,20 +280,35 @@ def stage(usb_root, cache_dir, darwin, fetch=None):
     if not os.path.exists(src) or _sha(src) != k["sha256"]:
         if fetch is None:
             raise RuntimeError(f"driver kit missing or wrong in {cache_dir}")
+        def got(url):
+            """Download one copy; returns None when it matches the pinned hash, else what arrived."""
+            part = src + ".part"
+            if os.path.exists(part):
+                os.remove(part)   # never resume onto a leftover: a stale part reads back as a wrong hash
+            fetch(url, part)
+            if _sha(part) == k["sha256"]:
+                return None
+            with open(part, "rb") as fh:
+                head = fh.read(64)
+            size = os.path.getsize(part)
+            os.remove(part)
+            return f"{size} bytes{', a web page' if head.lstrip()[:1] == b'<' else ''}"
+        from . import nullmoth  # noqa: PLC0415
+        mirror = nullmoth.mirror_of(k["url"])
+        bad = None
         try:
-            fetch(k["url"], src + ".part")
+            bad = got(k["url"])
         except Exception as e:  # noqa: BLE001 - GitHub failing: the same file from the site, checked the same way
-            from . import nullmoth  # noqa: PLC0415
-            mirror = nullmoth.mirror_of(k["url"])
             if not mirror:
                 raise
             print(f"(GitHub download failed: {e}; trying the NullMoth mirror)", flush=True)
-            if os.path.exists(src + ".part"):
-                os.remove(src + ".part")
-            fetch(mirror, src + ".part")
-        if _sha(src + ".part") != k["sha256"]:
-            os.remove(src + ".part")
-            raise RuntimeError("driver kit download does not match its SHA-256 - not written to the stick")
+            bad = got(mirror)
+        else:
+            if bad and mirror:   # the bytes arrived but are wrong (a proxy page, a cut file): the site copy next
+                print(f"(GitHub gave {bad}, not the kit; trying the NullMoth mirror)", flush=True)
+                bad = got(mirror)
+        if bad:
+            raise RuntimeError(f"driver kit download does not match its SHA-256 ({bad} arrived) - not written to the stick")
         os.replace(src + ".part", src)
     d = os.path.join(usb_root, "NullMoth")
     os.makedirs(d, exist_ok=True)

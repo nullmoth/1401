@@ -1,0 +1,54 @@
+id	class	status	evidence	next_or_question
+RAU-R1	b	patch-written (lib-gate)	b8/patches/rau-r1-class0401-personality.patch (applies with -p1; plist lints): second personality class 0401 + vendor 8086, score 4000, probe reads VMAJ.VMIN 1.0 before taking; NOT compiled (kext build needs the mini). Open: whether Apple/other drivers hold the function, FreeBSD hdac id table accept	
+RAU-R2	b	partly-done-by-lib-gate (lib-gate)	SOF 7.3 compile 102/102 (ce69995), link 83 missing of 570, closure UNKNOWN (88 still missing); docs/asoc-lite-todo.md; no runtime	
+RAU-R3	done	done-offline (lib-gate)	ACP-only notice in p1401/audio_hw.py (4793754); output on AMD goes through the 0403 function = AUD-A3 (needs diag lines + hardware); ACP id list only 15E2, others UNVERIFIED	
+RAU-R4	done	done-offline (lib-gate)	USB audio is native; the DSP and ACP notices (audio_hw.py) name USB adapter, HDMI and Bluetooth; nothing to build	
+RET-S1	b+c	partly-done-by-other-tree	step 1 (T2 fetch notice, tag + sha256 + size pinned, macOS 26 only) is b8/lib-clean 76b4869 and d47254e; NOTICE row there. Nothing left offline in this tree.	Own port NMXYT6801 (L) needs a YT6801 machine; and a GPL-2.0+ port is a licence/scope decision: OWNER QUESTION TO ADD to HANDOFF: "Do we build our own GPL-2.0+ YT6801 driver (NMXYT6801), or only fetch the author release?" Also unknown: DEXT on 27
+RET-S2	b	needs-user-data	route step 1 is a field check (do the ~44 machines already work with IntelMausi) and the compile census already ran (0 errors, 10 files). No code is owed until the field says there is a gap.	Needs the pinned IntelMausi release id list (a download on the mini) and the 44 reports; then the port decision. FreeBSD e1000 NOTICE row is due only in the commit that adds that code
+RET-S4	b	informational	sourcing table, not a work item; YT6801 pin resolved (lib-clean). IntelMausi: this repo neither fetches nor ships it, so a pinned T2 entry is needed before S2 can lean on it	Pinning needs the release sha256 read on a networked build host
+RET-S6	a	x-ready-offline	1fd6ac8: p1401/netsupport.py virtual_nic_notice (8086-10D3 + subsystem vendor 15AD VMware or 1AB8 Parallels, wired into support_from_pci) + tests/test_virtual_nic_notice.py, 6 arms (VMware, Parallels, real Asus-style board, unrelated NIC with a VMware subsystem, empty report, wiring). Syntax only; run on the mini. UNVERIFIED: that macOS 26.7.1 ships AppleVmxnet3Ethernet (confirm on one report that lists it).	Part (b), the I219-V recheck against IntelMausi id list, is not offline: it needs the pinned IntelMausi release (see RET-S2); class b
+RIG-R1	b	needs-hardware (lib-gate)	L route; first light on a Lunar Lake/Battlemage machine	
+RIG-R2	b	needs-hardware (lib-gate)	depends on R1	
+RIG-R3	b	needs-hardware (lib-gate)	ids already in intel_gpu.py; route needs the WhateverXe author or an i915 first-light on a Rocket Lake box	
+RIG-R4	b	needs-hardware (lib-gate)	no Vulkan driver for Gen6; lavapipe route also needs the ROM-S1 census (Sandy Bridge lacks AVX2)	
+RIG-R5	b	needs-hardware (lib-gate)	shares the AMD stack; first light on a Raphael/Granite Ridge box	
+RNV-N0	done	done-by-lead (lib-gate)	compile census on the mini (project_nouveau_n1_kc_pass_1202 memory); not re-run here	
+RNV-N1	done	done-by-lead (lib-gate)	kmutil PASS in a 26.7.1 kernel collection (memory); open items there: exact id ranges (now in p1401/nvidia_nouveau_ids.json, 15b6bf8), GPL arm, macOS 15 link	
+RNV-N10	b	not-started (lib-gate)	reading task over open RM tag 620.85.02 HAL entry points; route says do not start before N8 results	
+RNV-N11	b	partly-done (lib-gate)	id class file p1401/nvidia_nouveau_ids.json + arms 15b6bf8; installer and app wiring wait on N4; install.sh is in rel/driver, not edited here	
+RNV-N2	b	needs-hardware (lib-gate)	first probe-only boot on a secondary Kepler card; PC lane, owner go	
+RNV-N3	b	needs-hardware (lib-gate)	offline mock test of GETPARAM/VM_INIT/GEM_NEW/VM_BIND not written; hardware run follows N2	
+RNV-N4	b	needs-hardware (lib-gate)	display-only milestone; owner go on a PC with a pre-Turing primary card	
+RNV-N5	b	blocked (lib-gate)	needs a Mesa/NVK build tree (Mac Pro ~/nvmtl-build, unreachable 12-02, or a fresh mini build if the owner wants one); tools/n5-census.py is ready to run once compile_commands.json exists	
+RNV-N6	done	done-offline (lib-gate)	docs/rnv-n6-feature-diff.md 1538638: one hard gate (shaderInt64, true everywhere); FP16 absent on all pre-Turing; Kepler also lacks memory model. Left: re-read at MESA_BASE, GPU family choice	
+RNV-N7	c	done-offline-not-wired (lib-gate)	p1401/legacy_nvidia_firmware.json (12 chips, 133 files, 1,003,122 B) + p1401/legacy_nvidia_fw.py + 8 arms, 0c55671; shipping waits on the owner's firmware-licence decision	HANDOFF owner question "RNV-N7: firmware-licence decision for legacy NVIDIA firmware (12 chips, 133 files) before it ships"
+RNV-N8	b	needs-hardware (lib-gate)	GR/CE acceleration, one card per family; depends on N3, N5, N6, N7	
+RNV-N9	b	needs-hardware (lib-gate)	reclocking on one Kepler card; depends on N8	
+RNV-Results	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-RNV-N0	-	informational (lib-gate)	result block of N0; source census numbers are the lead's	
+RNV-RNV-N0.2	done	done-by-lead (lib-gate)	result recorded in routes/ROUTE-NVIDIA-LEGACY.md: 410 of 725 clean before shims, 10 missing headers; no mini run is owed	
+RNV-RNV-N0.3	done	done-by-lead (lib-gate)	result recorded in the route: 692 of 714 clean after shims, 22 fail (acpi_object family, dispnv04 encoders); later rounds in the route; no mini run is owed	
+RNV-RNV-N6	-	informational (lib-gate)	result block of N6 = docs/rnv-n6-feature-diff.md	
+RNV-S0	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-S1	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-S2	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-S3	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-S4	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-S6	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+RNV-S7	-	informational (lib-gate)	section of routes/ROUTE-NVIDIA-LEGACY.md, not a work item; its facts were read, not re-derived	
+ROM-Route	b	needs-hardware (lib-gate)	G1 Polaris in a PCIe Mac Pro: needs a real tester and a 5,1	
+ROM-Route.3	b	mini-run (lib-gate)	G3 lavapipe spike is an L build on a build host plus oracle on a Mac with a working GPU	
+ROM-Route.4	done	done-by-route (lib-gate)	not available: OCLP has no 27 plan; nothing to build	
+ROM-S1	b	proven-offline (lib-gate)	PROVEN OFFLINE BY STATIC CENSUS; UNCONFIRMED ON HARDWARE (needs one boot on a pre-AVX CPU). kernel.27.2 (mini, lib-gate 0bc6571 scripts; evidence ~/Work/apple/b8/patches/rom-s1-where-27.2.txt, rom-s1-windows-27.2.txt, rom-s1-callers-27.2.txt, rom-s1-sections-27.2.txt): no unguarded AVX, AVX-512 or B	
+ROM-S3	-	read (lib-gate)	per-model table is in the route (G1 5, G3 36, none 19); no code	
+ROM-S4	-	read (lib-gate)	32-bit EFI / Yonah verdicts are research text; no code or test possible offline	
+RPL-Honest	-	read (lib-gate)	verdict: TB3 per-board manual only, TB4/USB4 no route, USB-C as USB is the promise; reflected in the note text of RPL-p1401	
+RPL-p1401	done	done-offline (lib-gate)	Thunderbolt/USB4 note before the build, 9f597e3 and 4a6c0b6 (false-positive control)	
+RPL-S2	b	partly-done (lib-gate)	p1401/hedt_platform.py + policy change "hedt-platform-note" + test (X79/C600 no-AVX2 sentence; W790, C620/C621 untested sentence; no config change). Not done: X99 emulated-NVRAM rule (needs the verified OpenCore zip), dual-socket L7 enable (Sniffer field name unverified), ASUS X299 note (bootfix lad	X99 emulated-NVRAM rule needs the verified OpenCore wording and a board
+RPL-S3	c	finding-only (lib-gate)	read policy.py:49-50,587,603: a chipset not in AMD_SVM_ON/AMD_DEVMMIO_ON (so WRX80/WRX90 or blank) takes the SetupVirtualMap-off path; no code change, tests/test_wrx_chipset_quirks.py 4 arms pin the current behaviour (WRX80/WRX90 and blank both quirks off; TRX40 and X399 controls keep theirs; Intel 	HANDOFF owner question "RPL-S3: should WRX80/WRX90 boards be matched like TRX40 (DevirtualiseMmio on)? No boot log from such a board exists"
+RPL-S4	done	done-offline (lib-gate)	"Panther Lake" added to the hybrid codename list (policy.py), the DMAR drop and the efi_rules core_ultra class; test arm in test_core_ultra_dmar.py. Open: Darwin 27 topology acceptance, any real report (none known)	
+RPL-S5	b	finding (lib-gate)	no modern-target code sets XhciPortLimit: grep finds it only in p1401/legacy.py (old Darwin) and the upstream help text; the route's advice (rely on the 15-port USB map, utbmap.py) already holds by absence. Hardware: a >15-port board on 27	needs a Thunderbolt/HEDT board check on 27
+RPL-What	-	read (lib-gate)	existing pieces (ThunderboltReset Apache-2.0 disabled-only, NVM patching T4) recorded in the route; nothing bundled	
+RWF-S4	b	x-ready-offline: e2283ee, mini link census 16 -> 0 (12-02)	shim Daemon/rt/lkpi_ath10k.c in rtw89 b8/compat-ath-wifi (e2283ee, 16 symbols, none duplicated); tools/runs/rwf-s4-link.sh (51a7860 + usage note) printed RESULT: 16 -> 0 on the mini, nothing still missing, nothing newly missing. Link census only: not loaded on hardware.	Runtime needs a QCA6174 laptop; scope question WIF-W6a / RWF-S5 is open (new driver stack in Beta 8?)
+RWF-S5	b+c	needs-hardware	scope doc is lib-gate (9dcc98f docs/qca-bluetooth-scope.md); the loader extension (ROME download, implement from behaviour not from btqca.c) is a kext change that needs a compile and a QCA USB controller	HANDOFF owner question "RWF-S5: is the new-driver-stack Wi-Fi work in Beta 8 scope? (see WIF-W6a)"
+RWF-S6	b+c	needs-hardware	mt7921/mt7922 31/31 compile, link 0 missing of 417 at rtw89 17e627f (lib-gate 96da811); mt7925 32/32 clean. Remaining is a runtime on a MediaTek card in the daemon	HANDOFF owner question "RWF-S6: same as RWF-S5 (mt7921 driver link is incomplete)"; the link line in that question is stale: lib-gate 96da811 shows 0 missing

@@ -10,6 +10,7 @@ executable and no link, and is small; anything else is named and left out, and t
 """
 import os
 import plistlib
+import re
 import shutil
 
 NAME = "UTBMap.kext"
@@ -19,6 +20,19 @@ RULE = "usb-map-import"
 
 class Refused(Exception):
     pass
+
+
+def usb4_present(hardware):
+    """True when the scan lists a USB4 or Thunderbolt controller. Real shape: the 'USB Controllers' section is keyed by name
+    ('USB4(TM) Host Router (Microsoft)', a repeat gets a '_#1' suffix; the text after the USB4 token can be localized)."""
+    usbc = (hardware or {}).get("USB Controllers") or {}
+    names = list(usbc) if isinstance(usbc, dict) else [(x or {}).get("name", "") for x in usbc]
+    return any(re.search(r"USB4|Thunderbolt", str(n), re.I) for n in names)
+
+
+HINT = ("Thunderbolt and USB4 devices are not supported in this macOS build. The USB-C ports work as ordinary USB once they "
+        "are in the USB map: in the USBToolBox mapping tool, plug a USB 2 and a USB 3 device into every USB-C port while it "
+        "scans, then use the map it writes (Import USB map). A port missing from the map does not work.")
 
 
 def check(src):

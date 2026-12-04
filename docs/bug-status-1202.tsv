@@ -1,0 +1,41 @@
+id	status	evidence
+BUG-01	done-3.1 (needs retest)	p1401/bootfix.py:365-368 (npci=0x2000 then 0x3000 from the stopped-at line); BUGS.md:16
+BUG-02	open: field data	BUGS.md:21; diagnose.py:110 froze-at-handoff; needs stick config + opencore log + last verbose line (bug-replies R1)
+BUG-03	open: field data	BUGS.md:27; boot-args hand-edited cpus=1 is not a 1401 config; needs a boot without it (R2)
+BUG-04	open: field data	BUGS.md:28; closes with BUG-02 (R1)
+BUG-05	done-3.1 (needs retest)	p1401/bootfix.py:198 Intel few-slides step; tests/test_bootfix_few_slides.py; tests/test_bootfix_real_stop_lines.py (real AKM line); BUGS.md:40
+BUG-07	open: driver build + field	b8/patches/bug07-resset-arg-guard.diff + bug07_resset_guard_oracle.sh (9 arms, old-mode control); needs the diagnostic build's field logs (R9)
+BUG-08	done-driver (needs retest)	BUGS.md:69 getters added in driver 1.0.6; driver tree, not 1401 code; retest Geekbench OpenCL on >=1.0.6 (R10)
+BUG-09	done-3.1 (needs board names)	p1401/bootfix.py:198; tests/test_bootfix_few_slides.py; BUGS.md:55; board names from probes (R4)
+BUG-11	done-3.1	p1401/bootfix.py:162 amd-memory-map; p1401/policy.py amd-devirtualisemmio; BUGS.md:60
+BUG-12	open: owner/photo	BUGS.md:61; the log cannot decide where the screen stops; needs the verbose photo (R3)
+BUG-13	open: retest	GIOScreenLockState appears in 0 of the uploaded text/log files; BUGS.md:62; reporter retest on driver >=1.0.5 (R5)
+BUG-14	done-driver (needs Ampere machine)	BUGS.md:71 self-resize capped at 8 GB, driver 1.0.6; needs dmesg from an RTX 3060 (ga10x) boot (R6)
+BUG-15	open: field data	p1401/diagnose.py:163 no-macos-entry; tests/test_picker_visible.py; needs the stick's opencore-*.txt (R7)
+BUG-16	done-3.1 (needs retest)	p1401/bootfix.py:140 bootlog-ramdisk-relocation; tests/test_bootfix_ramdisk_relocation.py; tests/test_bootfix_real_stop_lines.py (real AKMR line with EB.M.BAPr2); BUGS.md:74
+BUG-17	closed: no defect recorded	BUGS.md:75 holds only 'driver 1.0.5', no symptom
+BUG-18	open: machine	BUGS.md:78; needs an RTX 30/40 card running an NVENC encode on a driver bed
+BUG-19	done-3.1	p1401/policy.py:575-584 whitelist entries turned off with devirtualise; BUGS.md:79
+BUG-20	open: machine	BUGS.md:81; needs dtrace on a SIP-0x20 driver bed (studio)
+C31-V31-SLEEP	open: field data + driver	Collector writes sleep-wake.txt (lib-port a8716e7, mac/tools/test_sleep_wake_record.py); fault is in the driver resume path (R8)
+C31-V31-DISPLAY	open: machine	GIOScreenLockState 0 files; needs a rotated-display test on a driver bed
+C31-V31-BACKLIGHT	open: field data	backlight line in 13,131 batches; PWM-only panel needs hardware=0% with logical>0 (R11)
+C31-V31-AUDIO145	moved: AUD-A1	audio is the NMXAudio rows (AUD-*), not 1401 code
+C31-V31-APPS	open: field data	no issue number; needs the list of apps and a launchd line each (R12)
+C31-V31-BOOTSTALL	open: field data	EXITBS:END in 0 files so a stall cannot be told from success by log; needs verbose photo per report (R3)
+C31-V31-LEGACYKIT	done-3.1	legacy kit fallback came in with lib-port c5ab157 (not re-verified here)
+C31-V31-MIRROR	offline half done; needs network	p1401/mirror_rerecord.py + tests/test_mirror_rerecord.py; run it against live pages to refresh records (no file removed)
+C31-V31-MACAPP	done-with-notes	#646 background (app-1401-port 2dc4aac/413d654), #631 wrapper files (edc76ee); #598 needs setup-verbose.log (R13); Swift parts UNVERIFIED
+C31-V31-ERR94	done: collector; open: field	lib-port a8716e7 page-in-errors.txt (mac/tools/test_err94_files.py); needs find -inum + fsck_apfs + -nvoff run (R14)
+C31-V31-ROT30	open: driver	reporter traced 30 Hz to -nvrmnoflip copy path; fix in driver; optional EfiCheck.swift note (Swift, mini compile)
+C31-RDNA4	offline done; UNVERIFIED	tests/test_amd_rdna4.py; community_gpu.py entry; no card on hand
+C31-AMD-IGPU-REFRESH	offline half done; needs network	p1401/community_refresh.py + tests/test_community_refresh.py (report only, edits nothing)
+C31-SEC-LOW	done	b8/wt/drv-sec.REPORT.md (D10-D17, P2, P3, P9-P11 each fixed or no-change with reason)
+C31-SUPPORT-TRIAGE	done for digest 12-02T073537	CARRIED-1401.md ST-* rows; ee69968 (ST-OCV-DRIVER), 297cb83 (ST-KIT-SHA); next digests are new work
+C31-SEC-ENFORCE	open: field data	needs nvrmbarobserve / pin-cap lines from uploads (R15); then default enforcement
+C31-C31	closed: informational	status block, CARRIED-1401.md:58
+C31-SUPPORT-TRIAGE.2	closed: informational	triage block, CARRIED-1401.md:67; each ST row names its data
+C31-What	closed: informational	settle block, CARRIED-1401.md:77
+GHC-N17	#453 done (shipped 2.6.5); #369 open: field data	#453: app-1401-port mac/Resources/nullmoth-setup.sh:97-101,1248 + tests/test_setup_skips_ntfs.py (6969b5e, CHANGELOG.md:107); #369: mac/Sources/main.swift:965 offers an update when no installed version is known, fallback main.swift:866-875 reads the kext stamp, so a driver with no record and an unstamped kext is offered every time (UNVERIFIED as the reporter cause; no report ID)
+BUG-06	done-3.1	p1401/mirror.py + p1401/mirror.json mirror the Dortania files on nullmothsystems.com; BUGS.md:43 (12-02 audit line)
+BUG-10	open: field data	mac/Resources/nullmoth-uninstall.sh stops before any change when SIP filesystem protection is on and checks every path (tests mac/tools/test_uninstall_sip.py); no report names the path; every road now logs it (setup.sh --via, NM_REMOVE_VIA, mac/tools/test_remove_path_logged.py). Decided by: the report naming app button or boot-menu tool plus setup-verbose.log (BUGS.md:59 SETTLED BY)

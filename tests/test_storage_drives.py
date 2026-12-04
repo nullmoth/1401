@@ -13,6 +13,39 @@ def raw(*drives):
     return {"Storage Drives": {name: props for name, props in drives}}
 
 
+class PanicList(unittest.TestCase):
+    def test_every_listed_family_warns(self):
+        for model, label in (("Samsung SSD 9100 PRO 2TB", "Samsung SSD 9100 PRO"), ("WD Green SN350 1TB", "WD Green SN350"),
+                             ("XPG GAMMIX S70 BLADE", "XPG GAMMIX S70"), ("ZHITAI TiPro7000 2TB", "ZHITAI TiPro7000"),
+                             ("Sabrent Rocket 4 Plus 1TB", "Sabrent Rocket 4 Plus"), ("GIGABYTE AG4512G", "Gigabyte AG4512G"),
+                             ("CT500P310SSD8", "Crucial P310"), ("SSSTC CL1-8D128", "SSSTC CL1"), ("E2M2 64GB", "E2M2"),
+                             ("Lexar SSD NM790", "Longsys / Lexar")):
+            with self.subTest(model=model):
+                r = raw(("Disk 0", {"Model": model, "Bus Type": "NVMe"}))
+                self.assertEqual(storage_drives.panic_drives(r), [label])
+                w = storage_drives.warning(r)
+                self.assertIn("may panic with " + label, w)
+                self.assertIn("another SSD", w)
+
+    def test_negative_controls_stay_silent(self):
+        for model in ("Samsung SSD 990 PRO 2TB", "SAMSUNG MZVL2512HCLR-00B00", "WDS500G3X0C"):
+            with self.subTest(model=model):
+                self.assertEqual(storage_drives.panic_drives(raw(("Disk 0", {"Model": model, "Bus Type": "NVMe"}))), [])
+
+    def test_usb_stick_is_never_the_target(self):
+        r = raw(("Disk 1", {"Model": "Samsung SSD 9100 PRO", "Bus Type": "USB"}))
+        self.assertEqual(storage_drives.panic_drives(r), [])
+
+    def test_it_is_a_warning_not_an_nvmefix_trigger_and_pm991_gets_both(self):
+        r = raw(("Disk 0", {"Model": "WD Green SN350 1TB", "Bus Type": "NVMe"}))
+        self.assertFalse(storage_drives.wants_nvmefix(r))
+        both = raw(("Disk 0", {"Model": "SAMSUNG MZVLQ512HALU", "Bus Type": "NVMe"}),
+                   ("Disk 1", {"Model": "XPG GAMMIX S70 BLADE", "Bus Type": "NVMe"}))
+        w = storage_drives.warning(both)
+        self.assertIn("NVMeFix", w)
+        self.assertIn("may panic with XPG GAMMIX S70", w)
+
+
 class StorageDrivesSection(unittest.TestCase):
     def test_builds_the_section_from_get_disk_rows(self):
         rows = [{"Number": 0, "FriendlyName": "Samsung SSD 990 PRO 2TB", "Model": "Samsung SSD 990 PRO 2TB",

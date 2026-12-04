@@ -229,6 +229,31 @@ def apply_kexts(ocpe, customization, macos_version, notices, experimental=False)
         notices.append(f"MediaTek network support could not be applied: {type(e).__name__}: {e}")
 
 
+# Intel 82574L emulated by a hypervisor. The scan reports it as 8086-10D3 with the hypervisor's subsystem vendor
+# (the last four digits of "Subsystem ID": device first, vendor second). macOS has no driver for the emulated card, so
+# it is not a hardware gap in the field counts; the fix is the VM's adapter type.
+EMULATED_82574L = "8086-10D3"
+HYPERVISOR_SUBSYSTEM_VENDORS = {"15AD": "VMware", "1AB8": "Parallels"}
+
+
+def virtual_nic_notice(hardware_report):
+    """One line when the only reason a NIC has no driver is that it is a hypervisor's emulated Intel 82574L.
+
+    A real 82574L (any other subsystem vendor) and every other NIC return "". The text names the VM setting that
+    fixes it. Returns "" when nothing matches.
+    """
+    for props in (hardware_report.get("Network") or {}).values():
+        if not isinstance(props, dict):
+            continue
+        if str(props.get("Device ID", "")).upper() != EMULATED_82574L:
+            continue
+        vendor = HYPERVISOR_SUBSYSTEM_VENDORS.get(str(props.get("Subsystem ID", ""))[-4:].upper())
+        if vendor:
+            return (f"This {vendor} virtual machine's network card (an emulated Intel 82574L Ethernet adapter) has no macOS driver. "
+                    "Set the virtual machine's network adapter type to vmxnet3, the Ethernet adapter type macOS includes a driver for.")
+    return ""
+
+
 def support_from_pci(customization, notices):
     """Run network_support() against the engine's real ID tables and append its notice. Returns the dict."""
     from Scripts.datasets import pci_data  # noqa: PLC0415
@@ -238,6 +263,9 @@ def support_from_pci(customization, notices):
                              pci_data.EthernetIDs, unsupported)
     if status["notice"]:
         notices.append(status["notice"])
+    virtual = virtual_nic_notice(customization)
+    if virtual:
+        notices.append(virtual)
     return status
 
 

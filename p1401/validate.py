@@ -9,6 +9,7 @@ release zip the engine used (URL + sha256 from the engine's download history) an
 """
 import hashlib
 import io
+import re
 import http.client
 import json
 import os
@@ -39,6 +40,59 @@ class ValidatorUnavailable(RuntimeError):
     pass
 
 
+_WANT = {"version": None, "label": ""}
+
+
+def _ver_of(url):
+    m = re.search(r"OpenCore-(\d+\.\d+\.\d+)-", os.path.basename(url or ""))
+    return m.group(1) if m else "unknown"
+
+
+def efi_opencore_version(efi_dir):
+    """The OpenCore version the built EFI came from, e.g. "1.0.9", or None when it cannot be told.
+    OpenCore.efi carries no version string (measured on the 1.0.9 release: no REL- tag, no version, no date), so the
+    built file is matched by hash against the OpenCore zips in the caches: the zip whose X64/EFI/OC/OpenCore.efi is these
+    exact bytes names the version. The engine's own download record is the second source."""
+    try:
+        with open(os.path.join(efi_dir, "EFI", "OC", "OpenCore.efi"), "rb") as fh:
+            built = hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        built = None
+    if built:
+        folders = [CACHE]
+        try:
+            folders.append(_engine_cache())
+        except Exception:  # noqa: BLE001 - the engine module may not load here; the other sources remain
+            pass
+        for folder in folders:
+            try:
+                names = sorted(os.listdir(folder))
+            except OSError:
+                continue
+            for name in names:
+                if not (name.startswith("OpenCore-") and name.endswith(".zip")):
+                    continue
+                try:
+                    with zipfile.ZipFile(os.path.join(folder, name)) as archive:
+                        if hashlib.sha256(archive.read("X64/EFI/OC/OpenCore.efi")).hexdigest() == built and _ver_of(name) != "unknown":
+                            return _ver_of(name)
+                except (OSError, KeyError, zipfile.BadZipFile):
+                    continue
+    try:
+        with open(os.path.join(_engine_cache(), "history.json")) as fh:
+            for x in json.load(fh):
+                if x.get("product_name") == "OpenCorePkg" and _ver_of(x.get("url")) != "unknown":
+                    return _ver_of(x["url"])
+    except Exception:  # noqa: BLE001 - no record: the version stays unknown
+        pass
+    return None
+
+
+def note_efi_version(efi_dir):
+    _WANT["version"] = efi_opencore_version(efi_dir)
+    _WANT["label"] = ""
+
+
 DORTANIA_BUILDS = "https://raw.githubusercontent.com/dortania/build-repo/builds/latest.json"
 
 
@@ -54,15 +108,36 @@ def _opencore_from_builds(fetch=None):
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "1401"}), timeout=60) as r:
                 return json.loads(r.read())
     listing = fetch(DORTANIA_BUILDS)
+    newest = None
+    wanted = _WANT["version"]
     for v in (listing.get("OpenCorePkg") or {}).get("versions", []):
         for kind in ("debug", "release"):
             url = (v.get("links") or {}).get(kind)
             sha = ((v.get("hashes") or {}).get(kind) or {}).get("sha256")
             if not (isinstance(url, str) and url.startswith("https://") and isinstance(sha, str) and len(sha) == 64):
                 continue
+            if newest is None and kind == "release":
+                newest = (url, sha)
             cached = os.path.join(CACHE, os.path.basename(url))
             if os.path.isfile(cached) and not os.path.islink(cached) and _sha256(cached) == sha:
+                if wanted and ("-" + wanted + "-") not in os.path.basename(url):
+                    continue
                 return url, sha
+    # Nothing cached matches (field, 3.1: 33 builds): the list's own newest release and its published hash are what
+    # the engine downloads from; _opencore_zip fetches it and refuses any bytes that do not match that hash.
+    if wanted:
+        for v in (listing.get("OpenCorePkg") or {}).get("versions", []):
+            for kind in ("release", "debug"):
+                url = (v.get("links") or {}).get(kind)
+                sha = ((v.get("hashes") or {}).get(kind) or {}).get("sha256")
+                if (isinstance(url, str) and url.startswith("https://") and isinstance(sha, str) and len(sha) == 64
+                        and ("-" + wanted + "-") in os.path.basename(url)):
+                    return url, sha
+    if newest:
+        # the EFI's own version is unknown or not listed: the newest release stands in, and a failure is labelled
+        _WANT["label"] = (f"validator version differs from your OpenCore ({_ver_of(newest[0])} vs "
+                          f"{wanted or 'unknown'})")
+        return newest
     raise ValidatorUnavailable("engine download history names no OpenCorePkg, and no cached OpenCore matches Dortania's list")
 
 
@@ -77,7 +152,8 @@ def _opencore_release():
     return _opencore_from_builds()
 
 
-def ocvalidate_path():
+def _opencore_zip():
+    """(url, sha256, path) of the verified OpenCore zip, downloaded again here when the cached copy is missing or wrong."""
     url, sha = _opencore_release()
     if not sha:
         raise ValidatorUnavailable(f"OpenCorePkg {url} has no sha256 - refusing an unverifiable validator")
@@ -110,6 +186,11 @@ def ocvalidate_path():
             os.remove(tmp)
             raise ValidatorUnavailable(f"{url} sha256 {got[:12]} != recorded {sha[:12]}")
         os.replace(tmp, zpath)
+    return url, sha, zpath
+
+
+def ocvalidate_path():
+    url, sha, zpath = _opencore_zip()
     name = {"Windows": "ocvalidate.exe", "Linux": "ocvalidate.linux"}.get(platform.system(), "ocvalidate")
     out = os.path.join(CACHE, sha[:12] + "-" + name)
     # A verified archive does not authenticate a validator left in a writable cache.
@@ -257,10 +338,15 @@ def release_archive():
     return data
 
 
-def _release_files(efi_dir):
+def _release_files(efi_dir, repair=False):
     """(verified release zip bytes, relative paths of the files in the built EFI that must come from it)."""
-    url, expected = _opencore_release()
-    archive_path = os.path.join(CACHE, os.path.basename(url))
+    # the zip is made right first: restore runs BEFORE the validator's own download, and a missing or cut cached zip
+    # made every boot file "unchecked" (field, 3.1: 8 builds, OpenHfsPlus.efi never placed)
+    if repair:
+        url, expected, archive_path = _opencore_zip()
+    else:   # the check itself never repairs: a changed archive stops it
+        url, expected = _opencore_release()
+        archive_path = os.path.join(CACHE, os.path.basename(url))
     with open(archive_path, 'rb') as stream:
         data = stream.read()
     if not expected or hashlib.sha256(data).hexdigest() != expected:
@@ -301,7 +387,8 @@ def restore_release_components(efi_dir):
     "EFI/OC/OpenCore.efi differs from the verified OpenCore release" (NM-YZZJY5WJ): whatever wrote that file - the
     engine's own download cache or security software - the EFI must leave here with the release's bytes or not at all,
     so the file is replaced from the verified zip before the check, and the check still runs after."""
-    data, relative_paths = _release_files(efi_dir)
+    note_efi_version(efi_dir)
+    data, relative_paths = _release_files(efi_dir, repair=True)
     records = []
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for relative in relative_paths:
@@ -397,6 +484,7 @@ def validate(efi_dir):
     checked against OpenCore's own sample of the same verified release instead (schema_problems), with the same file
     and boot-file checks; the result says so. WAS: the build stopped there and 8 PCs could not make a stick at all."""
     out = {"ok": False, "ocvalidate": None, "invariants": [], "error": ""}
+    note_efi_version(efi_dir)
     cfg_path = os.path.join(efi_dir, "EFI", "OC", "config.plist")
     try:
         ok, n, text = run_ocvalidate(cfg_path)
@@ -421,4 +509,6 @@ def validate(efi_dir):
             out["error"] = f"{type(e).__name__}: {e} The check against OpenCore's sample could not run either: {type(e2).__name__}"
     except Exception as e:  # couldn't validate, so not ok; keep the reason
         out["error"] = f"{type(e).__name__}: {e}"
+    if not out["ok"] and _WANT["label"]:
+        out["note"] = _WANT["label"]   # a different validator version may be the cause, not the config
     return out

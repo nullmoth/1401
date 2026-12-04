@@ -50,7 +50,7 @@ class WindowsOptions(unittest.TestCase):
         self.assertIn('--external-target', SRC)
         self.assertIn('--new-identity', SRC)
         self.assertIn('args += " --recovery-dir " + Engine.Q(recoveryDir)', SRC)
-        self.assertIn("Show(disks, refresh, armApps, fullInstaller, recoveryPick, bar, log)", SRC)
+        self.assertIn("Show(disks, refresh, saveZip, armApps, fullInstaller, recoveryPick, bar, log)", SRC)
         for text in ("emulated NVRAM", "not behind Intel VMD or RAID", "belongs to an organization", "BaseSystem.chunklist"):
             self.assertIn(text, SRC)
 

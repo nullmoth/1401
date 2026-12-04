@@ -38,6 +38,8 @@ xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" S
 "${RUN[@]}" "$T/gpu_boost_test" || { echo "STOP: the GPU boost status text says something the daemon is not doing"; exit 1; }
 xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" Sources/PackagePin.swift tests/package_pin/main.swift -o "$T/package_pin_test"
 "${RUN[@]}" "$T/package_pin_test" || { echo "STOP: a root action would run a package the page named without the pinned hash"; exit 1; }
+xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" Sources/Privileged.swift Sources/BundleHashes.swift tests/shell_quote/main.swift -o "$T/shell_quote_test"
+"${RUN[@]}" "$T/shell_quote_test" || { echo "STOP: a value put into a root shell line did not come back as one argument"; exit 1; }
 xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" Sources/Experimental.swift tests/experimental/main.swift -o "$T/experimental_test"
 "${RUN[@]}" "$T/experimental_test" || { echo "STOP: the experimental features list accepts something it must refuse"; exit 1; }
 rm -rf "$T"
@@ -98,8 +100,8 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>CFBundleName</key><string>1401</string>
 <key>CFBundleDisplayName</key><string>1401</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.1</string>
-<key>CFBundleVersion</key><string>150</string>
+<key>CFBundleShortVersionString</key><string>3.2</string>
+<key>CFBundleVersion</key><string>151</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHumanReadableCopyright</key><string>© 2026 NullMoth Systems</string>
 <key>NSHighResolutionCapable</key><true/>

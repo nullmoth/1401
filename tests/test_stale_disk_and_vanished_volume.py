@@ -184,7 +184,8 @@ class VanishedVolume(unittest.TestCase):
              patch.object(rawdisk, "_volumes_on", lambda k, d: ["\\\\?\\Volume{6cff5f1e}"]), \
              patch.object(rawdisk, "_open", opener), patch.object(rawdisk, "_lock_volume", lambda k, h: True), \
              patch.object(rawdisk, "_ioctl", lambda k, h, code, inbuf=b"", outsize=0: (True, b"", 0)), \
-             patch.object(rawdisk, "_write_at", lambda k, h, off, data: 0):
+             patch.object(rawdisk, "_write_at", lambda k, h, off, data: 0), \
+             patch.object(rawdisk, "run_health", lambda *a: None):
             rawdisk.wipe_mbr_fat32(3, 16 << 30, 1 << 30, say=said.append)
         return said
 

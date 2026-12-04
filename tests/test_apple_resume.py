@@ -263,8 +263,8 @@ class FirstRequest403(unittest.TestCase):
     def test_a_403_before_any_byte_refreshes_once(self):
         import inspect
         from p1401 import apple
-        src = inspect.getsource(apple.download)
-        first = src[:src.index("with _open_part(img + \".part\", dest) as fh:")]
+        src = inspect.getsource(apple._download)
+        first = src[:src.index("with _open_part(img + \".part\", dest, keep_at")]
         self.assertIn('"HTTP Error 403" not in str(e)', first)
         self.assertIn("_after_403(info, e,", first)
 

@@ -9,6 +9,7 @@ import re
 import runpy
 import shutil
 import stat
+import sys
 import subprocess
 import urllib.parse
 import urllib.error
@@ -284,6 +285,12 @@ def package(args):
     manifest = {'version': version(), 'source_commit': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
                 'release_inputs': json.loads(INPUTS.read_text()), 'verification_sha256': sha(args.evidence), 'files': files}
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+    # the app refuses to start its engine when this check fails (Engine.CheckEngineIntegrity); fail the build instead
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import engine_integrity
+    refused = engine_integrity.check(str(root))
+    if refused:
+        raise RuntimeError('The packaged folder would be refused by the app\'s own integrity check: ' + '; '.join(refused[:5]))
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     archive = output / ('1401-Windows-' + version() + '.zip')

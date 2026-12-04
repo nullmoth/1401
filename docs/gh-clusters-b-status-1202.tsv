@@ -1,0 +1,101 @@
+id	status	evidence
+GHD-493	needs-user-data	N16 HDMI flicker and no TV sound: ask display and audio logs and the connection type
+GHD-498	x-ready-offline (commit exists, NOT in BATCH-3.1.md)	33647441 on b8/drv-fix: large-stack translation, panics returned as errors, build/check_nvk_imports.py weak-import gate; not an ancestor of origin/main 45040e97; add it to the batch
+GHD-499	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-501	x-ready-offline (Liberator only)	n16-501-nmxaudio-soft-gain.patch against lib-gate, test_nmx_gain ok; the 1401 driver's HDMI volume path is not covered
+GHD-503	needs-user-data	N07 analysed, no code change; ask: sample WindowServer 10 during the stall, the app, display modes, and a Send logs ID on 3.1
+GHD-504	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-508	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-509	needs-user-data	two identical monitors share a registry path: ask ioreg -l -w0 | grep -i NVRMFramebuffer and the EDIDs of both
+GHD-510	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-512	needs-user-data	N07 analysed, no code change; ask: sample WindowServer 10 during the stall, the app, display modes, and a Send logs ID on 3.1
+GHD-513	needs-user-data	N07 analysed, no code change; ask: sample WindowServer 10 during the stall, the app, display modes, and a Send logs ID on 3.1
+GHD-514	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-515	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-518	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-520	needs-run	256 MB BAR1 Optimus with a second display: batch item 18's scanout floor may apply; check on a small-BAR bed
+GHD-521	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-527	needs-user-data	login hang in NVMTL translation (N30/N12 edge): ask sample of the hung process plus its NVMTL log lines
+GHD-528	needs-user-data	N14: Telegram crash; ask the .ips crash report (first 40 frames) and Send logs ID
+GHD-532	needs-user-data	N07 analysed, no code change; ask: sample WindowServer 10 during the stall, the app, display modes, and a Send logs ID on 3.1
+GHD-535	done-3.1	BATCH-3.1.md item 17: gh535-panel-raster-hidpi.patch, test_scaled_desktop 10 ok
+GHD-536	needs-user-data	NAK spill_values freeze is not covered by 33647441 or the batch (plan N12 note); ask the translator log and the shader name from the Send logs report
+GHD-537	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-543	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-547	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-549	needs-user-data	75/120/150 Hz modes: ask the panel EDID and the mode list the driver logged
+GHD-550	done-3.1 (not yet re-run; needs-run on an Ada card)	BATCH-3.1.md item 5: 80ae58d1 NVENC retry; check: an H.264 encode on an RTX 40 card and the nvenc log lines
+GHD-557	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-562	needs-user-data	HiDPI values for a QHD monitor: ask EDID and nvfbhidpi setting; batch item 17 is the firmware-raster case (#535)
+GHD-581	needs-run	hot-plug HDMI with no connect interrupt: on a hardware bed plug an HDMI display after boot and read the NVRMFB hotplug log lines (batch item 11 is #288, a different case)
+GHD-584	done-3.1	BATCH-3.1.md item 12: gh584-rotate-180.patch, 4 FAIL on main, all ok patched
+GHD-585	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-586	needs-user-data	Cycles device identity is policy, plus 15 kernel failures; ask the 15 kernel names and the translator refusal lines
+GHD-593	done-3.1	BATCH-3.1.md item 1: b8/n12 f3a06aef; mini 3/3 pass, origin/main fails 1
+GHD-594	needs-user-data	DDC bus is published only when fInternal is false and nvrmfbddc=1 (nvrm-fb.cpp:5594, :5605-5607); ask: ioreg -l -w0 | grep -i IOFBI2CInterfaceInfo and whether the 'fb<N>: DDC/CI bus published' line is in the kernel log
+GHD-599	needs-run	N10: on an RTX bed with batch item 5 installed run a VideoToolbox H.264 encode and decode for 30 s and read the nvenc and external-codec log lines; reporter data: Send logs ID
+GHD-600	needs-run	N09 WebKit GPU process cannot load the driver (sandbox mmap): on a Mac run log show --predicate 'sender == "Sandbox"' while opening a WebGL page; ask the deny line
+GHD-602	done-3.1	BATCH-3.1.md item 18: gh602-small-bar-scanout-floor.patch, test reproduces the logged bytes
+GHD-605	needs-user-data	N07 analysed, no code change; ask: sample WindowServer 10 during the stall, the app, display modes, and a Send logs ID on 3.1
+GHD-607	needs-user-data	RmInitAdapter 0x25:0x40:1386 on a Turing board: ask ReBAR/Above-4G decoding state and the kernel log from the failed boot
+GHD-609	done-3.1 (needs-run: HDR on the panel)	BATCH-3.1.md item 3 (#30 10 bpc / HDR caps; the batch note says #609 is the same 8 bpc site fb:4454)
+GHD-612	needs-run	N10: on an RTX bed with batch item 5 installed run a VideoToolbox H.264 encode and decode for 30 s and read the nvenc and external-codec log lines; reporter data: Send logs ID
+GHD-621	needs-run	N10: on an RTX bed with batch item 5 installed run a VideoToolbox H.264 encode and decode for 30 s and read the nvenc and external-codec log lines; reporter data: Send logs ID
+GHD-622	needs-user-data	passthrough hang at NVKMS console range: ask the serial or kernel log from the hang
+GHD-626	needs-user-data	llama.cpp: ask the three failure logs verbatim
+GHD-638	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-647	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-667	done-3.1 (diagnostic; then needs-user-data)	BATCH-3.1.md item 4: e8713603 import diagnostic; data: the new log line from a WindowServer start
+GHD-668	needs-run	N09 WebKit GPU process cannot load the driver (sandbox mmap): on a Mac run log show --predicate 'sender == "Sandbox"' while opening a WebGL page; ask the deny line
+GHD-669	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-672	done-3.1 (needs-run: first boot with the Dock open)	BATCH-3.1.md item 14: n15-672-rtd3-work-mark.patch; read the 'RTD3 clients: N with a channel' log line
+GHD-679	needs-user-data	N30 login-screen family, no source cause; ask: verbose boot photo, /Library/Logs/DiagnosticReports/WindowServer-*.ips, log show --last boot --predicate 'process == "WindowServer" OR process == "loginwindow"', Send logs ID
+GHD-680	needs-user-data	N14: two-head WindowServer deadlock; ask sample WindowServer 10 during the hang and the .ips
+GHD-682	x-ready-offline (commit exists, NOT in BATCH-3.1.md)	33647441 on b8/drv-fix: large-stack translation, panics returned as errors, build/check_nvk_imports.py weak-import gate; not an ancestor of origin/main 45040e97; add it to the batch
+GHD-684	needs-user-data	stage_in stride fix 44e2e682 is already in origin/main 45040e97 (ancestor checked); whether it is this symptom is unknown. Ask: retest on 3.1, then the app's frame dump and the pid-filtered /tmp/nvmtl.log lines (touch /tmp/nvmtl-dump-request, touch /tmp/nvmtl-trace-request) or a Send logs ID
+GHD-687	done-3.1	BATCH-3.1.md item 2: 022056c4 + 7c47b5c1 (reader mutex + log); 5 negative arms
+GHD-688	needs-run	N10: on an RTX bed with batch item 5 installed run a VideoToolbox H.264 encode and decode for 30 s and read the nvenc and external-codec log lines; reporter data: Send logs ID
+GHL-1	needs-user-data	Finder crash in the a2x exception guard: ask the .ips (first 40 frames) and the kit version; a2x is not in the app tree
+GHL-2	needs-user-data	boot reached userspace or rebooted: ask opencore-*.txt, config.plist before and after the user's changes, the verbose last line
+GHL-3	needs-owner (docs note)	FileVault on a fresh macOS 27 setup is macOS behaviour; add the reporter's workaround to the FAQ
+GHL-4	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-7	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-8	needs-owner (wording)	the Mac with no NVIDIA card gets 'Liberator can't be used here' from lib-port mac/Resources/app.js:135-136 even though the Golden Gate card stays usable (:148-149); decide whether the banner should say the NVIDIA steps do not apply; not changed here
+GHL-9	needs-owner (policy)	golden_gate.py:246 and nullmoth-golden-gate.sh:1444 refuse startup files that are a 1401 build; whether a 1401 stick may be the starting Mac config is the owner's call
+GHL-10	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-11	needs-owner (wording)	the Mac with no NVIDIA card gets 'Liberator can't be used here' from lib-port mac/Resources/app.js:135-136 even though the Golden Gate card stays usable (:148-149); decide whether the banner should say the NVIDIA steps do not apply; not changed here
+GHL-12	needs-owner (wording)	the Mac with no NVIDIA card gets 'Liberator can't be used here' from lib-port mac/Resources/app.js:135-136 even though the Golden Gate card stays usable (:148-149); decide whether the banner should say the NVIDIA steps do not apply; not changed here
+GHL-13	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-14	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-15	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-16	needs-user-data	the message comes from entry_json (nullmoth-golden-gate.sh:905-911, 1063-1068) when a kit field fails safe() (:904); the shipped kit/v3-kit.json has no such field, so ask the kit version and the setup-verbose.log lines before the red line
+GHL-20	needs-user-data	DSMOS.kext copy error during Beta 4 staging: ask the setup-verbose.log around the copy; not in the current kit paths checked here
+GHL-21	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-22	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-24	needs-run (GHN-N18 step 1)	go(2) returns 0xe00002c7: find the failing call from the kernel log between 'go(2) begins' and 'failed' (GH-CLUSTERS.md N18); nvload.sh:36-41 already retries once
+GHL-25	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-26	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-27	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-28	needs-user-data	apps fail to launch on 27: ask launchd lines per app (same ask as C31-V31-APPS, R12)
+GHL-29	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-30	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-31	needs-run (GHN-N18 step 1)	go(2) returns 0xe00002c7: find the failing call from the kernel log between 'go(2) begins' and 'failed' (GH-CLUSTERS.md N18); nvload.sh:36-41 already retries once
+GHL-32	needs-owner (wording)	the Mac with no NVIDIA card gets 'Liberator can't be used here' from lib-port mac/Resources/app.js:135-136 even though the Golden Gate card stays usable (:148-149); decide whether the banner should say the NVIDIA steps do not apply; not changed here
+GHL-33	done-3.1 (by design)	1401 never offers macOS 27 (nullmoth-setup.sh driver_os_ok; tests/test_macos27_support_only); that message is from a 1401 build, not Liberator
+GHL-34	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+GHL-35	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-36	needs-user-data	Intel or AMD graphics path on a real Mac or PC: ask the Check This Mac report, opencore-*.txt, the NMXGPU kernel log lines and the exact model id
+GHL-37	needs-user-data	a2xhost-cat killed in signature validation: ask the kernel log with the amfi line and the kit version
+GHL-38	needs-user-data	boot reached userspace or rebooted: ask opencore-*.txt, config.plist before and after the user's changes, the verbose last line
+GHL-39	needs-user-data	boot reached userspace or rebooted: ask opencore-*.txt, config.plist before and after the user's changes, the verbose last line
+GHL-40	needs-run (GHN-N18 step 1)	go(2) returns 0xe00002c7: find the failing call from the kernel log between 'go(2) begins' and 'failed' (GH-CLUSTERS.md N18); nvload.sh:36-41 already retries once
+GHL-41	needs-run	macOS 27 boot stall: needs the verbose last screen line plus the kernel log of the stalled boot (same ask as R3 in docs/bug-replies-1202.md)
+BUG-01	done-3.1 (needs-user-data: one retest)	84ad8de p1401/bootfix.py:365-368 npci steps; bootfix.selftest (bootfix.py:431); retest request T1 in docs/bug-replies-1202.md
+BUG-05	done-3.1 (needs-user-data: one retest)	e0fe9aa few-slides step, tests/test_bootfix_few_slides.py + tests/test_bootfix_real_stop_lines.py (bc4c846); retest T2
+BUG-09	done-3.1 (needs-user-data: board names)	same step as BUG-05 (bootfix.py:198); data: motherboard model from Check this PC (R4)
+BUG-16	done-3.1 (needs-user-data: one retest)	4149ffc bootlog-ramdisk-relocation, tests/test_bootfix_ramdisk_relocation.py + real AKMR line in tests/test_bootfix_real_stop_lines.py; retest T4
+BUG-08	needs-run	fix is in driver 1.0.6 (BUGS.md:69, not 1401 code); check: Geekbench OpenCL on driver >=1.0.6, send the doesNotRecognizeSelector line if it still aborts (R10)
+BUG-13	needs-user-data	GIOScreenLockState in 0 uploaded files; ask a reinstall on driver >=1.0.5 and whether it still stops (R5)
+C31-V31-MIRROR	needs-run (network)	711b5ae p1401/mirror_rerecord.py + tests/test_mirror_rerecord.py; check: run it against the live release pages and diff mirror.json; records only, nothing removed
+C31-AMD-IGPU-REFRESH	needs-run (network)	89ad035 p1401/community_refresh.py + tests/test_community_refresh.py; check: run the report, read each author's tag, sha256 and licence
+C31-V31-ROT30	needs-run	driver copy path holds 30 Hz with -nvrmnoflip on a rotated head (reporter's trace); check on a bed: rotate 90 degrees with and without the arg, read the refresh rate; the EfiCheck note is skipped by decision

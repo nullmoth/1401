@@ -48,6 +48,36 @@ DRIVERS = [
         },
         "what": "MediaTek Wi-Fi (AirportMtkWlan 1.5.0, native Wi-Fi menu)",
     },
+    {   # Intel Wi-Fi 7 BE200/BE201/BE202 (and A840/4D40) on macOS 26: the engine's itlwm covers AX200/201/210/211 only. Eric's
+        # AirportItlwm, tag FIX31 (FIX30 has a 5 GHz reset regression; test-20261116 is a Debug build never run on hardware).
+        # The zip holds one kext named AirportItlwm-Tahoe-BE200.kext (bundle com.zxystd.AirportItlwm), so each macOS has its own entry
+        # named for it; the other macOS's entry stays quiet. No boot-arg or AMFIPass is required (author's README, FIX31
+        # notes: itlwm_he=1 / itlwm_cc= are optional). Enable only one Intel Wi-Fi kext per boot. Intel firmware is
+        # redistributed unmodified only.
+        "name": "AirportItlwm-Tahoe-BE200", "repo": "Ersiter/Eric-AirportItlwm", "section": "Network", "experimental": True,
+        "ids": ["8086-272B", "8086-A840", "8086-7740", "8086-4D40"], "quiet_without_build": True,
+        "conflicts": ["AirportItlwm", "itlwm", "AirportItlwm-Sequoia-BE200"],
+        "builds": {
+            TAHOE: ("https://github.com/Ersiter/Eric-AirportItlwm/releases/download/FIX31-20261109/AirportItlwm-BE200-macOS26-Tahoe-20261109-Fix31-Release.zip",
+                 18026183, "741171027ad07d03c5c745d93c9251ef129ffdb295d10de20285e9bd24b266f9"),
+        },
+        "what": "Intel Wi-Fi 7 (AirportItlwm FIX31, BE200/BE201/BE202, native Wi-Fi menu)",
+    },
+    {   # Intel Wi-Fi 7 BE200/BE201/BE202 (and A840/4D40) on macOS 15: the engine's itlwm covers AX200/201/210/211 only. Eric's
+        # AirportItlwm, tag FIX31 (FIX30 has a 5 GHz reset regression; test-20261116 is a Debug build never run on hardware).
+        # The zip holds one kext named AirportItlwm-Sequoia-BE200.kext (bundle com.zxystd.AirportItlwm), so each macOS has its own entry
+        # named for it; the other macOS's entry stays quiet. No boot-arg or AMFIPass is required (author's README, FIX31
+        # notes: itlwm_he=1 / itlwm_cc= are optional). Enable only one Intel Wi-Fi kext per boot. Intel firmware is
+        # redistributed unmodified only.
+        "name": "AirportItlwm-Sequoia-BE200", "repo": "Ersiter/Eric-AirportItlwm", "section": "Network", "experimental": True,
+        "ids": ["8086-272B", "8086-A840", "8086-7740", "8086-4D40"], "quiet_without_build": True,
+        "conflicts": ["AirportItlwm", "itlwm", "AirportItlwm-Tahoe-BE200"],
+        "builds": {
+            SEQUOIA: ("https://github.com/Ersiter/Eric-AirportItlwm/releases/download/FIX31-20261109/AirportItlwm-BE200-macOS15-Sequoia-20261109-Fix31-Release.zip",
+                 18025467, "3951b1aba7d0b4c42ad24b80453165c9d40409920caf6b8737dd5ca7df5adb93"),
+        },
+        "what": "Intel Wi-Fi 7 (AirportItlwm FIX31, BE200/BE201/BE202, native Wi-Fi menu)",
+    },
     {   # Qualcomm WCN7850 / FastConnect 7800 (NCM865) Wi-Fi; built for Tahoe (MinKernel 25)
         "name": "AirportWCN7850", "repo": "razvanccr/AirportWCN7850", "section": "Network", "experimental": True,
         "ids": ["17CB-1107"],
@@ -101,20 +131,20 @@ DRIVERS = [
         "what": "Lenovo cloud-recovery panic fix (LegionCbmrFix 1.0.0)",
     },
     {   # Arrow Lake-HX / 800-series PCH I2C controllers, so VoodooI2C drives the touchpad (codeless)
-        "name": "LegionI2CArrowLake", "repo": "watchthelight-labs/LegionI2CArrowLake", "section": None,
+        "name": "LegionI2CArrowLake", "repo": "watchthelight-labs/WTLI2CArrowLake", "section": None,
         "experimental": False, "ids": ["8086-7F4C", "8086-7F4D", "8086-7F4E", "8086-7F4F"],
         "requires": ["VoodooI2C"], "only_with": "VoodooI2C",
         "builds": {
-            v: ("https://github.com/watchthelight-labs/LegionI2CArrowLake/releases/download/1.1.0/LegionI2CArrowLake-1.1.0.zip",
-                2341, "41cae11bbd5e12a6a9949bb5a3320fca6ee74b3fceaa2ae728a28070b55ef6ea") for v in (SEQUOIA, TAHOE)
+            v: ("https://github.com/watchthelight-labs/WTLI2CArrowLake/releases/download/1.2.0/LegionI2CArrowLake-1.2.0.zip",
+                1282, "69a0004ac6582071f4feb0222ff51b3206cf743c31cdf0afd399013bb7d04124") for v in (SEQUOIA, TAHOE)
         },
-        "what": "Arrow Lake I2C touchpad controller (LegionI2CArrowLake 1.1.0)",
+        "what": "Arrow Lake I2C touchpad controller (LegionI2CArrowLake 1.2.0)",
     },
     {   # ITE 8258 USB keyboard (048D:C195): without it the internal keyboard enumerates but does not type (codeless)
-        "name": "LegionITEKbdFix", "repo": "watchthelight-labs/LegionITEKbdFix", "section": None, "experimental": False,
+        "name": "LegionITEKbdFix", "repo": "watchthelight-labs/WTLLegionITEKbdFix", "section": None, "experimental": False,
         "ids": ["048D-C195"],
         "builds": {
-            v: ("https://github.com/watchthelight-labs/LegionITEKbdFix/releases/download/1.0.0/LegionITEKbdFix-1.0.0.zip",
+            v: ("https://github.com/watchthelight-labs/WTLLegionITEKbdFix/releases/download/1.0.0/LegionITEKbdFix-1.0.0.zip",
                 2147, "3624df9a1b5da807213761cbc5cb9b5b54398bd7c12adf2116f2a73911af8645") for v in (SEQUOIA, TAHOE)
         },
         "what": "ITE 8258 laptop keyboard (LegionITEKbdFix 1.0.0)",
@@ -203,6 +233,8 @@ def _decide(d, report, macos_version, experimental, engine_kexts=()):
     if d.get("only_with") and d["only_with"] not in engine_kexts:
         return None, None
     if not build_for(d, macos_version):
+        if d.get("quiet_without_build"):
+            return None, None            # a sibling entry carries the build for this macOS
         return None, f"{d['what']}: matches this machine but has no build for this macOS version; not added."
     if d["experimental"] and not experimental:
         return None, (f"{d['what']}: a community driver exists for this hardware and is NOT in this build. "

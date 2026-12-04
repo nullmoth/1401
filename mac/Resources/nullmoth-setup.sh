@@ -44,10 +44,10 @@ SCOPE=${NULLMOTH_COLLECT_SCOPE:-full}
 want() { [ "$SCOPE" = full ] || [ "$1" = driver ]; }   # want full: Send logs only; want driver: both scopes
 AGENT=/Library/LaunchAgents/com.nullmoth.crashcheck.plist
 RECOVER=/Library/LaunchDaemons/com.nullmoth.recover.plist
-NATIVE=0; KNOBS=(); PROFILE=""; COLLECT=""; UPD=""; VERB=""; EFIREAD=""; PKG=""; SHA=""; CFG=""; EFI=auto; DRY=0; REMOVE=0; USBMAP=""; TOOL=""; APPBIN=""; MOUNTED=""; T=""; PKGDIR=""
+NATIVE=0; KNOBS=(); PROFILE=""; COLLECT=""; UPD=""; VERB=""; EFIREAD=""; PKG=""; SHA=""; CFG=""; EFI=auto; DRY=0; REMOVE=0; VIA=""; USBMAP=""; TOOL=""; APPBIN=""; MOUNTED=""; T=""; PKGDIR=""
 while [ $# -gt 0 ]; do case "$1" in
   --pkg) PKG=$2; shift;; --sha) SHA=$2; shift;; --config) CFG=$2; shift;; --efi) EFI=$2; shift;;
-  --tool) TOOL=$2; shift;; --usbmap) USBMAP=$2; shift;; --app) APPBIN=$2; shift;; --dry) DRY=1;; --remove) REMOVE=1;; --verbose) VERB=$2; shift;; --update) UPD=$2; shift;; --collect-logs) COLLECT=$2; shift;;
+  --tool) TOOL=$2; shift;; --usbmap) USBMAP=$2; shift;; --app) APPBIN=$2; shift;; --dry) DRY=1;; --remove) REMOVE=1;; --via) VIA=$2; shift;; --verbose) VERB=$2; shift;; --update) UPD=$2; shift;; --collect-logs) COLLECT=$2; shift;;
   --efi-read) EFIREAD=$2; shift;;
   --knob) KNOBS+=("$2"); shift;; --profile) PROFILE=$2; shift;; --gpu-test) GPUTEST=$2; shift;; --backlight) BACKLIGHT=$2; shift;; --hidpi) HIDPI=$2; shift;; --xe) XE=$2; shift;; --hybrid) HYBRID=$2; shift;; --gpu-boost) GPUBOOST=$2; shift;; --experimental) EXPER=$2; shift;; --game-mode) GAMEMODE=$2; shift;; --ryzen-power) RYZEN=$2; shift;; --ryzen-limits) RYZENLIM=$2; shift;; --autologin-off) AUTOLOGINOFF=1;;
   *) echo "STOP unknown option $1"; echo "RESULT stop"; exit 2;; esac; shift; done
@@ -923,6 +923,8 @@ fi
 
 if [ $REMOVE = 1 ]; then
   step "Removing the NullMoth driver"
+  # which road led here is in every uploaded log: the Mac app button, the boot-menu tool (nullmoth-recover.sh) or a hand run
+  note "removal path: ${VIA:-not stated (run by hand, or by an older app)}; started $(date '+%F %T'); macOS $(sw_vers -productVersion 2>/dev/null); install record $([ -f "$STATE" ] && echo present || echo missing)"
   if [ -f "$STATE" ]; then
     . "$STATE" || stop "the install record is invalid - nothing changed"
   else
@@ -1038,7 +1040,7 @@ if [ $REMOVE = 1 ]; then
     UN="$(cd "$(dirname "$0")" && pwd)/nullmoth-uninstall.sh"; [ -x "$UN" ] || UN=$ST/uninstall.sh
     [ -x "$UN" ] || stop "no uninstaller in $ST"
     [ "$UN" != "$ST/uninstall.sh" ] && cp "$UN" "$ST/uninstall.sh" 2>/dev/null
-    "$UN" "${DRIVER_BACKUP:-}" 2>&1 | sed 's/^/NOTE /'
+    NM_REMOVE_VIA="${VIA:-setup.sh --remove, path not stated}" "$UN" "${DRIVER_BACKUP:-}" 2>&1 | sed 's/^/NOTE /'
     rc=${PIPESTATUS[0]}; [ "$rc" = 0 ] || stop "the driver uninstaller failed (exit $rc)"
     # Game Mode is part of what the app installs: removing the driver removes it too (it restores what it changed)
     [ -f "$(dirname "$0")/nullmoth-gamemode-service.sh" ] && /bin/bash "$(dirname "$0")/nullmoth-gamemode-service.sh" remove 2>&1 | sed 's/^/NOTE /' || true
@@ -2625,7 +2627,7 @@ cat > "$ST/nullmoth-recover.sh" <<'RS'
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 V=7C436110-AB2A-4BBB-A880-FE41995C9F82:nullmoth-remove
 nvram "$V" >/dev/null 2>&1 || exit 0
-{ date; /bin/bash /Library/NullMoth/nullmoth-setup.sh --remove; } >> /Library/NullMoth/recover.log 2>&1
+{ date; /bin/bash /Library/NullMoth/nullmoth-setup.sh --remove --via boot-menu-tool; } >> /Library/NullMoth/recover.log 2>&1
 rc=$?; [ "$rc" = 0 ] || exit "$rc"
 nvram -d "$V" || exit 1
 sleep 2; /sbin/shutdown -r now

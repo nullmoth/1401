@@ -27,6 +27,8 @@ import types
 from dataclasses import dataclass, field
 
 from . import amd_gpu
+from . import nvidia_legacy
+from . import audio_notice
 from . import amd_rdna4
 from . import intel_gpu
 from . import ryzen_power
@@ -468,9 +470,48 @@ def _modern_nvidia_stays_ours():
     def select_required_kexts(self, hardware_report, macos_version, needs_oclp, acpi_patches):
         out = select(self, _without_modern_nvidia_codename(hardware_report), macos_version, needs_oclp, acpi_patches)
         _desktop_fan_sensors(self, hardware_report, macos_version)
+        _laptop_input_fixups(self, hardware_report, macos_version)
         return out
 
     km.select_required_kexts = select_required_kexts
+
+
+def input_index_zero(hardware_report):
+    """True for a laptop with an I2C input device whose id is entry 0 of upstream's InputIDs. The upstream selector tests
+    `if idx:`, which is false for index 0, so that device never gets the kext its index range names (AlpsHID for idx < 76).
+    Returns the list of such device names."""
+    from Scripts.datasets import pci_data  # noqa: PLC0415 - upstream module, loaded with the engine
+    if "Laptop" not in ((hardware_report.get("Motherboard") or {}).get("Platform") or ""):
+        return []
+    if not pci_data.InputIDs:
+        return []
+    first = pci_data.InputIDs[0]
+    return [n for n, p in (hardware_report.get("Input") or {}).items()
+            if isinstance(p, dict) and "I2C" in (p.get("Device Type") or "") and p.get("Device") == first]
+
+
+def _laptop_input_fixups(km, hardware_report, macos_version):
+    """Upstream's `if idx:` skips index 0, so an I2C device at InputIDs[0] gets no AlpsHID. Select it the way upstream does
+    for every other index below 76 (km.check_kext), and never let this stop a build."""
+    try:
+        if not input_index_zero(hardware_report):
+            return False
+        from Scripts.datasets import kext_data  # noqa: PLC0415 - upstream module, loaded with the engine
+        idx = kext_data.kext_index_by_name.get("AlpsHID")
+        return bool(km.check_kext(idx, macos_version)) if idx is not None else False
+    except Exception as e:
+        print(f"(laptop input: AlpsHID not added: {type(e).__name__}: {e})", flush=True)
+        return False
+
+
+def integrated_gpu_last(hardware_report):
+    """A copy of the report whose GPU entries list any Integrated GPU last. Upstream decides ALS and PNLF from the LAST GPU
+    in dict order, so a hybrid laptop whose iGPU is listed first got no backlight SSDT. Order only; nothing else changes."""
+    gpus = hardware_report.get("GPU") or {}
+    if not gpus:
+        return hardware_report
+    ordered = dict(sorted(gpus.items(), key=lambda kv: "Integrated GPU" in str((kv[1] or {}).get("Device Type", ""))))
+    return dict(hardware_report, GPU=ordered)
 
 
 NVIDIA_NOTICE = "NullMoth driver: "   # the notice of a build the NVIDIA driver was selected for; later steps read it
@@ -662,6 +703,9 @@ def _patient_downloads():
             raise RuntimeError(network_help(resource_url))
         return got
     cls.fetch_and_parse_content = fetch_and_parse_content
+    # NM_RECORD_BUNDLE / NM_OFFLINE_BUNDLE: save or replay every download (outermost, so replay never touches the network)
+    from . import offline_bundle  # noqa: PLC0415
+    offline_bundle.install_from_env(cls)
     cls._1401_patient = True
 
 
@@ -902,6 +946,11 @@ def _nullmoth_gpu_pass(checker, h):
         # Navi 48 cards are described in full by the RDNA 4 display-driver pass (amd_rdna4), so skip them here.
         amd_notes = amd_gpu.notes(checker.hardware_report, skip_ids=amd_rdna4.NAVI48_IDS)
         h.notices.extend(amd_notes)
+        # NVIDIA cards older than Turing: say what they get instead of leaving the generic basic-display line.
+        h.notices.extend(nvidia_legacy.notes(checker.hardware_report))
+        # Intel Smart Sound (DSP) / AMD audio coprocessor only: no macOS driver, so say so before the build.
+        from Scripts.datasets import pci_data  # noqa: PLC0415 - importable once the engine is loaded
+        h.notices.extend(audio_notice.notes(checker.hardware_report, getattr(pci_data, "IntelSSTIDs", ())))
         # Per-Intel-Xe-GPU notice: no Apple driver from Tiger Lake on, so the user sees before building that it runs on
         # basic display and, for the IDs WhateverXe covers, that the Mac app offers it as an opt-in test afterwards.
         h.notices.extend(intel_gpu.notes(checker.hardware_report, nvidia=bool(hit)))
@@ -918,7 +967,8 @@ def _nullmoth_gpu_pass(checker, h):
             checker._restrict_native_compatibility(checker._widest_compatibility(g.get("Compatibility") for g in gpus.values()))
             # The AMD or Intel notice for this card is more specific than the generic BASIC_NOTE, so skip the generic
             # one when the card kept on the firmware framebuffer is a GPU already described above.
-            if amd_gpu.classify(gpus.get(basic, {})) is None and intel_gpu.classify(gpus.get(basic, {})) is None:
+            if (amd_gpu.classify(gpus.get(basic, {})) is None and intel_gpu.classify(gpus.get(basic, {})) is None
+                    and nvidia_legacy.note(basic, gpus.get(basic, {})) is None):
                 h.notices.append(nullmoth.BASIC_NOTE.format(name=basic))
             return
         h.policy.prefer["macOS"] = h.policy.macos or nullmoth.DEFAULT_DARWIN
@@ -1015,7 +1065,7 @@ def _select(o, h, policy, res, report, load_capture, prepare):
     if smbios == "iMacPro1,1":
         smbios = "MacPro7,1"
         h.notices.append("SMBIOS: MacPro7,1 - it runs macOS 15 and macOS 26 (iMacPro1,1 does not run macOS 26).")
-    o.ac.select_acpi_patches(cust, disabled)
+    o.ac.select_acpi_patches(integrated_gpu_last(cust), disabled)
     needs_oclp = o.k.select_required_kexts(cust, mv, needs_oclp, o.ac.patches)
     _tahoe_audio_keep_choice(o.k.kexts, h.policy.tahoe_audio)
     netsupport.apply_kexts(o, cust, mv, h.notices, experimental=policy.experimental_drivers)   # MediaTek Wi-Fi/BT, if this machine has one and the user opted in
@@ -1229,6 +1279,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                         said = [l.strip() for l in (ocv.get("text") or "").splitlines() if l.strip()][-3:]
                         if said:
                             why += "\nOpenCore's validator said: " + " / ".join(said)
+                    if res.validation.get("note"):
+                        why += "\n" + res.validation["note"]
                     if any("differs from the verified OpenCore release" in str(x) for x in res.validation.get("invariants") or []):
                         why += ("\nThat file was written back from the verified OpenCore zip just before this check, so "
                                 "something on this PC rewrites it: look in the security software's quarantine or history for "

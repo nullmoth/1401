@@ -1,5 +1,32 @@
-"""Do not produce an EFI when a selected kernel patch set is unavailable."""
+"""Do not produce an EFI when a selected kernel patch set is unavailable, and fetch the AMD patch list only from the
+pinned commit, checked against its SHA-256.
+
+The engine fetched AMD_Vanilla's patches.plist from the head of master, so a build could change under the same 1401
+version. The pin is laobamac/AMD_Vanilla commit a174cca8 (2026-03-30): it carries the macOS 26 fixes of AMD-OSX/AMD_Vanilla
+PR 212 (merged 2025-06-27) and PR 215 (the Darwin 25.4 TSC panic, still open upstream; this commit has it). Its patch
+list has no entry for Darwin 27 (every kernel entry has MaxKernel 25.99.99); AMD on macOS 27 stays untested."""
+import hashlib
+import plistlib
+
 from .downloads import DownloadError
+
+AMD_MASTER_URL = "https://raw.githubusercontent.com/laobamac/AMD_Vanilla/refs/heads/master/patches.plist"
+AMD_PINNED_URL = ("https://raw.githubusercontent.com/laobamac/AMD_Vanilla/"
+                  "a174cca80efe2377fde3b902666c70863ea66454/patches.plist")
+AMD_PINNED_SHA256 = "dc147342ba068f8221783b43ca5d233587167e4907ae523d83146e5451bf3298"
+
+
+def fetch_pinned(fetcher, url, sha256, name):
+    """The plist at a pinned URL, only when its bytes have the recorded SHA-256."""
+    response = fetcher._make_request(url, timeout=30)
+    if not response or response.getcode() != 200:
+        raise DownloadError(f'{name} could not be downloaded from its pinned version. '
+                            'Rebuild after the dependency is available; the EFI was not completed.')
+    data = response.read()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise DownloadError(f'{name} does not match the checked version 1401 pins (SHA-256 differs); it was not used. '
+                            'Rebuild on another network.')
+    return plistlib.loads(data)
 
 
 def harden(gathering_class):
@@ -8,7 +35,10 @@ def harden(gathering_class):
 
     def get_kernel_patches(self, patches_name, patches_url):
         try:
-            response = self.fetcher.fetch_and_parse_content(patches_url, 'plist')
+            if patches_url == AMD_MASTER_URL:
+                response = fetch_pinned(self.fetcher, AMD_PINNED_URL, AMD_PINNED_SHA256, patches_name)
+            else:
+                response = self.fetcher.fetch_and_parse_content(patches_url, 'plist')
             patches = response['Kernel']['Patch']
         except DownloadError:
             raise

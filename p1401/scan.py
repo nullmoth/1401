@@ -316,6 +316,27 @@ def _add_storage_drives(out_dir):
         return
 
 
+def _add_chassis(out_dir):
+    """Merge the Chassis and Battery entries into Report.json (raw report only, like Storage Drives)."""
+    from . import chassis  # noqa: PLC0415
+    extra = chassis.collect()
+    if not extra:
+        return
+    rp = os.path.join(out_dir, "Report.json")
+    try:
+        with open(rp, "r", encoding="utf-8") as fh:
+            report = json.load(fh)
+        if not isinstance(report, dict):
+            return
+        report.update(extra)
+        tmp = rp + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(report, fh)
+        os.replace(tmp, rp)
+    except Exception:  # noqa: BLE001 - the report stands without the extra entries
+        return
+
+
 def _sniffer_body(out_dir, token):
     sys.path.insert(0, SNIFFER)
     import HardwareSniffer  # noqa: PLC0415 - only importable with SNIFFER on the path, in this process only
@@ -335,6 +356,7 @@ def _sniffer_body(out_dir, token):
         scan_evidence.save_partial(out_dir, token, getattr(h.hardware_info, "result", {}))
     h.export_hardware_report()
     _add_storage_drives(out_dir)  # record drive models so a "no disk" report can name the exact SSD
+    _add_chassis(out_dir)  # chassis type and battery, read from Windows; a failed read is recorded, never guessed
     h.dump_acpi_tables()
     acpi = os.path.join(out_dir, "ACPI")
     if platform.system() == "Windows":

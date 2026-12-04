@@ -431,17 +431,45 @@ def place(root, pkg_path, product, copy=None, progress=None):
     return sorted(lay)
 
 
-def _copy_file(src, dst, progress=None):
+COPY_BLOCK = 4 << 20
+COPY_DROPS = 5
+
+
+def _copy_file(src, dst, progress=None, wait=None):
+    """Copies src to dst through a .part file. A stick that drops off the bus mid-copy (13 of the 3.1.0 full-installer stops
+    were "[Errno 22] Invalid argument") is waited for and the copy resumes at the last whole block the stick still holds,
+    instead of starting a 17 GB copy again; the package is read back and hashed afterwards, so a resumed copy is still checked."""
+    from . import apple  # noqa: PLC0415
+    wait = wait or (lambda: apple._wait_for_stick(dst + ".part", __import__("time").sleep))
     total = os.path.getsize(src)
-    done = 0
-    with open(src, "rb") as a, open(dst + ".part", "wb") as b:
-        for chunk in iter(lambda: a.read(4 << 20), b""):
-            b.write(chunk)
-            done += len(chunk)
-            if progress:
-                progress(done, total)
-        b.flush()
-        os.fsync(b.fileno())
+    done = drops = 0
+    mode = "wb"
+    while True:
+        try:
+            with open(src, "rb") as a, open(dst + ".part", mode) as b:
+                if mode == "r+b":
+                    b.seek(done)
+                    b.truncate()
+                    a.seek(done)
+                for chunk in iter(lambda: a.read(COPY_BLOCK), b""):
+                    b.write(chunk)
+                    done += len(chunk)
+                    if progress:
+                        progress(done, total)
+                b.flush()
+                os.fsync(b.fileno())
+            break
+        except OSError as error:
+            if not apple._stick_dropped(error) or drops >= COPY_DROPS:
+                raise
+            drops += 1
+            wait()
+            try:
+                held = os.path.getsize(dst + ".part")
+            except OSError:
+                raise FullInstallerError("the stick came back without the partly copied installer; write the stick again") from None
+            done = min(done, held) // COPY_BLOCK * COPY_BLOCK
+            mode = "r+b"
     os.replace(dst + ".part", dst)
 
 

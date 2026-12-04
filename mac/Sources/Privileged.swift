@@ -14,6 +14,18 @@ enum Privileged {
         let cancelled: Bool      // the user pressed Cancel at the password prompt
     }
 
+    /// The one way a value is put inside a single-quoted word of a root shell line: every quote closes the word, is written
+    /// as an escaped quote, and opens it again. Everything else (spaces, $, backticks, newlines, backslashes) is literal
+    /// inside single quotes, so a value always reaches the command as exactly one argument.
+    static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+    /// The AppleScript source that runs `shell` through "do shell script": backslash and double quote are escaped for
+    /// AppleScript's own string syntax. Factored out of run() so a test can build the exact source and run it.
+    static func appleScriptSource(shell: String, admin: Bool) -> String {
+        "do shell script \"" + shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            + (admin ? "\" with administrator privileges" : "\"")
+    }
+
     /// A command that runs one of this app's own scripts as root, refusing first if anyone but the owner could have
     /// changed it. The scripts run from the app bundle, wherever the user keeps the app; if that folder or any folder
     /// above it is writable by other users, another account could replace the script between launch and the password
@@ -26,7 +38,7 @@ enum Privileged {
     /// checks every copy against the hashes compiled into the app, and runs only from that folder. Paths into the
     /// bundle in `args` are rewritten to the copies, so a file a script installs is the one that was checked.
     static func bundleScript(_ script: String, _ args: [String], env: String = "", table: [String: String] = BundleHashes.table) -> String {
-        let q = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let q = shellQuote
         let guardShell = "p=\(q(script)); "
             + "d=$(cd \"$(/usr/bin/dirname \"$p\")\" 2>/dev/null && pwd -P) || { echo \"STOP: cannot find $p\"; exit 97; }; "
             + "m=$(/usr/bin/stat -f %Lp \"$d/$(/usr/bin/basename \"$p\")\") || exit 97; "
@@ -61,14 +73,14 @@ enum Privileged {
         catch { return Result(output: "", error: "Could not make a temporary folder: \(error.localizedDescription)", cancelled: false) }
         defer { try? fm.removeItem(at: dir) }
         let out = dir.appendingPathComponent("output.txt")
-        let q = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let q = shellQuote
         // root writes the output, then hands the file back to this user so the app can read and delete it.
         // The folder belongs to this user, so any program running as this user can swap output.txt for a symlink while
         // the password prompt is up. A plain ">" then truncated the symlink's target as root, and chown followed it and
         // handed that file (for example /etc/sudoers) to this user. noclobber (set -C) makes root create the file
         // itself and refuse one that already exists, symlink or not, and chown -h never follows a link.
         let shell = "set -C; { \(command) ; } > \(q(out.path)) 2>&1; /usr/sbin/chown -h \(getuid()) \(q(out.path)); exit 0"
-        let source = "do shell script \"" + shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + (admin ? "\" with administrator privileges" : "\"")
+        let source = appleScriptSource(shell: shell, admin: admin)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", source]

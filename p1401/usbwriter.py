@@ -24,6 +24,9 @@ GiB = 1 << 30
 MIN_DISK = 2 * GiB
 MAX_DISK = 256 * GiB
 PART_CAP = 16 * GiB
+# True while writing the full installer: the data partition fills the rest of the stick, so the health test covers all of it.
+# 17 of the 3.1.0 full-installer stops were "the package on the stick reads back different" - a stick that fails past the first 2 GiB.
+FULL_INSTALLER_WRITE = False
 BASIC_DATA = "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}"
 LABEL = "1401"
 # GPT types only an installed OS has: Apple APFS, Apple HFS+, Windows recovery.
@@ -126,12 +129,26 @@ def _ps(script):
         # just "UsbError:". The exit code is the only trace left, so it is named.
         raise UsbError((p.stderr or p.stdout).strip()[-1500:]
                        or f"Windows PowerShell stopped with exit code {p.returncode} (0x{p.returncode & 0xFFFFFFFF:08X}) "
-                          "and printed no reason while preparing the stick")
+                          "and printed no reason while preparing the stick" + powershell_exit_advice(p.returncode))
     if p.stderr.strip():
         # a non-terminating PowerShell error ("Get-Disk : Invalid class") exits 0 with no output; without this line the
         # log said only "Windows lists 0 disk(s)" and the cause was lost
         print("WARN PowerShell: " + " ".join(p.stderr.split())[-400:])
     return p.stdout
+
+
+def powershell_exit_advice(code):
+    """What to do when PowerShell died silently. Census 12-02: 0xFFFFFFFF 30 reports, 0xC0000005 (a crash inside PowerShell,
+    usually something injected into it) 7, exit 2 3, exit 5 1."""
+    u = code & 0xFFFFFFFF
+    if u == 0xC0000005:
+        return (". PowerShell crashed (access violation). Something loaded into it, most often an antivirus or system-tuning "
+                "tool, is the usual cause: pause it for the write, restart the PC and write again.")
+    if u == 0xFFFFFFFF:
+        return ". Windows PowerShell was ended from outside (an antivirus or policy). Restart the PC and write again; if it repeats, pause the antivirus for the write."
+    if u == 5:
+        return ". Windows refused PowerShell access (Controlled folder access or an antivirus). Allow 1401 there and write again."
+    return ""
 
 
 def _repair_storage_wmi():
@@ -512,8 +529,51 @@ def _free_letter():
 E_ACCESSDENIED = 0x80070005
 
 
+# Every diskpart exit code seen in 169,281 field reports (census 12-02), with the one thing the user can do. Counts are the
+# reports that ended on that code. 0x80070057 is split by diskpart's own message in _diskpart_failure.
+_UNPLUG = "Unplug the stick, plug it into a USB port on the back of the PC, wait for it to appear, and write again."
+DISKPART_TEXT = {
+    0x80070057: "Windows rejected the stick's size or layout (the parameter is incorrect). Use a USB stick of 64 GB or less, or another brand.",   # 46
+    0x8007045D: "Windows hit an I/O error talking to the stick: it is failing or on a bad port. Try a port on the back of the PC, then another stick.",   # 14
+    0x80070032: "This stick's controller does not support being erased this way (the request is not supported). Use another USB stick, or a different brand.",   # 10
+    0x80042559: "Windows treats this device as a CD/DVD-style drive, not a USB stick (the specified disk is not convertible). Some sticks with a built-in 'virtual CD' do this: use another stick.",   # 9
+    0x80070015: "Windows says the stick is not ready. " + _UNPLUG,   # 7
+    0x80042412: "Windows says there is no media in the device (a card reader with no card, or a stick that dropped off). " + _UNPLUG,   # 6
+    0x8004240F: "The stick is too small for this layout (not enough usable space). Use a bigger stick.",   # 4
+    0x80042405: "Windows lost the stick while preparing it (object not found). " + _UNPLUG,   # 4
+    0x80070002: "Windows lost the stick while erasing it. " + _UNPLUG,   # 2
+    0x80070079: "The stick took too long to answer (semaphore timeout). It is slow or failing: try a port on the back of the PC, then another stick.",   # 2
+    0x80042453: "Windows' information about the stick is out of date. " + _UNPLUG,   # 2
+    0x80042428: "The stick is write-protected. Slide its lock switch the other way if it has one; otherwise use another stick.",   # 2
+    0x80042556: "Windows' disk service cache is corrupt. Restart the PC, then write again.",   # 2
+    0x800706BE: "Windows' disk service did not answer (RPC failed). Restart the PC, then write again.",   # 1
+    0x80070013: "The stick is write-protected. Slide its lock switch the other way if it has one; a stick with no switch that "
+                "reports this has turned read-only because its memory is worn out, and that cannot be undone - use another stick.",
+    0x80070020: "Another program has the stick open (a sharing violation). Close Explorer windows showing it, backup and sync "
+                "tools and any antivirus scan of it, then write again.",
+}
+
+
+def _diskpart_failure_code(code, output):
+    """The code diskpart's message really means: 0xC0000005 with "Access is denied" is the access-denied case (4 reports), and
+    0x80070057 with "The disk you specified is not valid" is a renumbered stick (30 of its 46), not a bad parameter."""
+    u = code & 0xFFFFFFFF
+    low = (output or "").lower()
+    if u == 0xC0000005 and "access is denied" in low:
+        return E_ACCESSDENIED
+    return u
+
+
 def _diskpart_failure(code, output):
     """The stop shown when diskpart could not erase the stick, naming the cause when the exit code identifies one."""
+    code = _diskpart_failure_code(code, output)
+    if code == 0x80070057 and "not valid" in (output or "").lower():
+        return ("Windows gave the stick a new disk number while it was being erased (the disk you specified is not valid). "
+                "Unplug the stick, plug it back in, press Refresh, pick the stick again and write. "
+                f"diskpart said: {output}")
+    known = DISKPART_TEXT.get(code & 0xFFFFFFFF)
+    if known and code != E_ACCESSDENIED:
+        return f"Windows could not erase the stick (diskpart 0x{code & 0xFFFFFFFF:08X}) - nothing was erased. {known} diskpart said: {output}"
     if code & 0xFFFFFFFF == E_ACCESSDENIED:
         return ("Windows refused access to the stick (access denied, diskpart 0x80070005) - nothing was erased. The stick "
                 "is write-protected (check for a lock switch on it or its card adapter), or another program has it open: "
@@ -521,6 +581,21 @@ def _diskpart_failure(code, output):
                 "of it, unplug it and plug it back in, then try again. If it still refuses, use another stick. "
                 f"diskpart said: {output}")
     return f"Windows could not erase the stick (diskpart exit {code}): {output}"
+
+
+def holder_note(n, ps=None):
+    """Names the programs that hold a file on the stick's drive letter(s), for the "another program is using the stick" stop.
+    Never raises; empty when nothing is found or PowerShell cannot say."""
+    try:
+        letters = letters_on(n) if ps is None else ["Q"]
+        found = []
+        for c in letters:
+            out = (ps or _ps)(f"Get-Process | Where-Object {{ $_.Path -like '{c}:*' }} | ForEach-Object {{ $_.ProcessName }}")
+            found += [x.strip() for x in (out or "").split() if x.strip()]
+        names = sorted(set(found))
+        return f" Programs running from the stick: {', '.join(names)}." if names else ""
+    except Exception:  # noqa: BLE001 - a hint only
+        return ""
 
 
 def _diskpart(script):
@@ -536,6 +611,13 @@ def _diskpart(script):
             if p.returncode == 0:
                 break
             time.sleep(5)
+            held = re.search(r"select disk (\d+)", script)
+            if held and p.returncode & 0xFFFFFFFF == E_ACCESSDENIED:
+                # access denied on a just-released stick: let go of it again before the next try
+                try:
+                    release(int(held.group(1)))
+                except Exception:  # noqa: BLE001 - the retry itself reports the real error
+                    pass
             p = subprocess.run([_system_tool("diskpart.exe"), "/s", sp], capture_output=True, text=True,
                            encoding=_OEM, errors="replace", timeout=TIMEOUT)
         if p.returncode != 0:
@@ -544,10 +626,52 @@ def _diskpart(script):
         os.remove(sp)
 
 
+def cache_root():
+    """Where a downloaded recovery image waits on the PC while the stick is written (not on the stick)."""
+    base = os.environ.get("NM_CACHE_DIR") or os.path.join(
+        os.environ.get("LOCALAPPDATA") or __import__("tempfile").gettempdir(), "NullMoth", "1401", "recovery-cache")
+    return base
+
+
+def cache_first(recovery_info, progress=None, say=print):
+    """Downloads Apple's image to the PC BEFORE the stick is touched, and returns (info for a local copy, cache folder).
+    A download that fails here leaves the stick exactly as it was; a later run resumes from the verified bytes. An image the
+    user supplied (local) is used as it is, and NM_DIRECT_DOWNLOAD=1 keeps the old streaming-to-the-stick path."""
+    if recovery_info.get("local") or not recovery_info.get("image_url") or os.environ.get("NM_DIRECT_DOWNLOAD") == "1":
+        return recovery_info, None
+    from . import apple  # noqa: PLC0415
+    product = re.sub(r"[^A-Za-z0-9._-]", "_", str(recovery_info.get("product") or "image"))[:80]
+    folder = os.path.join(cache_root(), product)
+    from . import offline_bundle  # noqa: PLC0415
+    if os.environ.get("NM_OFFLINE_BUNDLE"):
+        # offline build: the image comes from the bundle, checked like a download; never from the network
+        say("STEP using the macOS recovery image from the offline bundle")
+        local = offline_bundle.Bundle(os.environ["NM_OFFLINE_BUNDLE"]).restore_recovery(product, folder)
+        local["name"] = recovery_info.get("name") or local["name"]
+        local["product"] = recovery_info.get("product") or local["product"]
+        return local, folder
+    say("STEP downloading the macOS recovery image to this PC first (the stick is not touched yet)")
+    try:
+        apple.download_to_cache(recovery_info, folder, progress)
+        local = apple.local_image(folder)
+    except (apple.AppleError, OSError, apple.http.client.HTTPException) as e:
+        say("OK your USB stick was not touched: nothing has been erased.")
+        raise UsbError(str(e)) from e
+    if not local or local.get("problem"):
+        say("OK your USB stick was not touched: nothing has been erased.")
+        raise UsbError((local or {}).get("problem") or "the downloaded recovery image could not be found on this PC")
+    if os.environ.get("NM_RECORD_BUNDLE"):
+        offline_bundle.Bundle(os.environ["NM_RECORD_BUNDLE"]).add_recovery(product, folder)
+    local["name"] = recovery_info.get("name") or local["name"]
+    local["product"] = recovery_info.get("product") or local["product"]
+    say("OK download complete and checked (cache)")
+    return local, folder
+
+
 def write(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, machine_profile=None, erase_os=False,
           opt_in=None):
-    """Erases the stick, then writes Apple's recovery image (checked chunk by chunk) and the EFI. Returns the drive root."""
-    from . import apple  # noqa: PLC0415
+    """Downloads the recovery image to the PC, then erases the stick and writes the image (checked chunk by chunk) and the
+    EFI. Returns the drive root. Nothing is erased until the image is complete and checked on this PC."""
     ok, why = eligible(disk, allow_large)
     if not ok:
         raise UsbError("refusing: " + "; ".join(why))
@@ -560,7 +684,29 @@ def write(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, 
         from . import machine_handoff
         if machine_handoff.verified(efi_build_dir) != machine_profile:
             raise UsbError('The machine profile changed before erasing the stick. Rebuild the EFI.')
+    last = [-1]
+    def copy_progress(done, total, *_):
+        pct = int(done * 100 / total) if total else 0
+        if pct != last[0]:
+            last[0] = pct
+            print(f"PROGRESS {pct} writing the macOS recovery image to the stick", flush=True)
+    info, cache = cache_first(recovery_info, progress)
+    res = _write_erased(disk, efi_build_dir, info, allow_large, copy_progress if cache else progress, machine_profile,
+                        erase_os, opt_in)
+    if cache:
+        # only after the stick's own read-back verify passed (_write_payload); a failed write keeps the cache for a retry
+        shutil.rmtree(cache, ignore_errors=True)
+    return res
+
+
+def _write_erased(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, machine_profile=None, erase_os=False,
+                  opt_in=None):
+    from . import apple  # noqa: PLC0415
+    ok, why = eligible(disk, allow_large)
+    if not ok:
+        raise UsbError("refusing: " + "; ".join(why))
     if disk.get("Via") == "Win32_DiskDrive":
+        print("(stick health test skipped: this PC's storage cmdlets are unavailable, raw access not used)", flush=True)
         root = _write_wmi_erase(disk, erase_os)
         return _write_payload(root, efi_build_dir, recovery_info, progress, machine_profile, stick_name(disk), opt_in)
     _ps(check_script(disk, erase_os))
@@ -569,7 +715,10 @@ def write(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, 
     letter = _free_letter()
     try:
         try:
-            rawdisk.wipe_mbr_fat32(n, int(disk["Size"]), PART_CAP, say=lambda m: print(m, flush=True))
+            rawdisk.wipe_mbr_fat32(n, int(disk["Size"]), PART_CAP, say=lambda m: print(m, flush=True), stick=stick_name(disk),
+                                    probe_span=int(disk["Size"]) if FULL_INSTALLER_WRITE else None)
+        except rawdisk.HealthError:
+            raise
         except rawdisk.DiskError as e:
             # A 2.0.1 write log: "cannot open \\.\PhysicalDrive1 (Windows error 2)" right after its volume was locked;
             # the stick had come back under another disk number. Find it again by serial and erase that one, once.
@@ -578,17 +727,24 @@ def write(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, 
                 raise
             print(f"(Windows renumbered the stick: disk {n} is now disk {moved}; erasing that one)", flush=True)
             n = moved
-            rawdisk.wipe_mbr_fat32(n, int(disk["Size"]), PART_CAP, say=lambda m: print(m, flush=True))
+            rawdisk.wipe_mbr_fat32(n, int(disk["Size"]), PART_CAP, say=lambda m: print(m, flush=True), stick=stick_name(disk),
+                                    probe_span=int(disk["Size"]) if FULL_INSTALLER_WRITE else None)
+    except rawdisk.HealthError as e:
+        # not a refused raw write: the stick failed the pre-erase test, and the diskpart fallback below must not run
+        raise UsbError(str(e)) from None
     except rawdisk.DiskError as e:
         # Some sticks refuse raw sector writes outright (1.7 logs 10-10: Lexar, "Windows error 5" with nothing else
         # using them). Windows' own diskpart erase goes through the volume manager and works on them; it was the
         # writer's path before the raw erase, so it is kept as the fallback rather than ending the write. 2.5.4 logs (two
         # "Generic Flash Disk" sticks) refused them with error 1117, an I/O device error on the raw handle: the same
         # fallback, since diskpart reaches the stick through the volume manager rather than that handle.
+        if "another program is using the stick" in str(e):
+            raise rawdisk.DiskError(str(e) + holder_note(n)) from None
         code = re.search(r"Windows error (\d+)\)", str(e))
         if not code or int(code.group(1)) not in RAW_REFUSED:
             raise
         print("(this stick refuses direct writes; erasing it with Windows' diskpart instead)", flush=True)
+        print("(stick health test skipped: raw access refused)", flush=True)
         n = current_number(disk)
         release(n)
         _diskpart(diskpart_script({**disk, "Number": n}, letter))
@@ -728,6 +884,8 @@ def _write_payload(root, efi_build_dir, recovery_info, progress, machine_profile
     """Everything after the erase: the recovery image (checked as it arrives and read back), the EFI, the driver."""
     from . import apple  # noqa: PLC0415
     from . import machine_handoff  # noqa: PLC0415
+    apple.STICK_NAME = stick
+    apple.STICK_BACK = lambda: os.path.isdir(root)
     got = (apple.copy_local if recovery_info.get("local") else apple.download)(recovery_info, root, progress)
     # the image checked out while it arrived; this checks what the stick actually kept (see apple.verify_written)
     with open(got["chunklist"], "rb") as fh:
@@ -1030,6 +1188,32 @@ def refind(disks, uid, size, name):
     return hit[0] if len(hit) == 1 else None
 
 
+def find_stick_again(ident, list_fn=None, sleep=time.sleep, waits=(2, 2)):
+    """The stick by what it is (id, size, model) when the number it was picked under is gone. Windows may still be
+    enumerating after a re-plug, so the disk list is read up to three times, 2 s apart. None unless exactly one disk matches;
+    the caller must still run the same-stick check (serial and size) on the number this finds before anything is erased."""
+    for delay in (0,) + tuple(waits):
+        if delay:
+            sleep(delay)
+        found = refind((list_fn or list_disks)(), *ident)
+        if found is not None:
+            return found
+    return None
+
+
+def repair_offline(disk, ps=None, list_fn=None):
+    """A stick Windows holds offline only because of its SAN policy (OfflineReason 1) is brought online once; anything else
+    is returned unchanged and eligible() states the real reason. Returns the disk as listed afterwards."""
+    if not (disk.get("IsOffline") and disk.get("OfflineReason") == 1):
+        return disk
+    (ps or _ps)(f"Set-Disk -Number {int(disk['Number'])} -IsOffline $false")
+    again = refind((list_fn or list_disks)(), disk.get("UniqueId"), disk.get("Size"), disk.get("FriendlyName"))
+    if again is not None:
+        print(f"OK the stick was offline only by Windows' SAN policy; brought it online (disk {again.get('Number')})", flush=True)
+        return again
+    return disk
+
+
 def cli_write(argv):
     """write <disk number> <EFI build dir> <darwin major> [--driver <tar.gz>] [--extra <file>]... [--profile <Report.json>] [--allow-large]
     [--arm-apps]
@@ -1065,6 +1249,13 @@ def cli_write(argv):
         print("STOP 1401-DISK-LIST-EMPTY: Windows' storage service gave 1401 an empty list of disks - not even the disk "
               "Windows runs from - so the stick cannot be checked before it is erased. Nothing was erased. Restart the PC "
               "and write again; if this repeats, use Send logs."); return 1
+    if not disk and any(ident):
+        # Windows may still be enumerating after a re-plug, or the stick took a new number between the pick and the write:
+        # look again by identity before giving up. The same-stick check runs on whatever this finds.
+        again = find_stick_again(ident)
+        if again is not None:
+            print(f"OK the stick is disk {again.get('Number')} now (it was disk {num} when it was picked)", flush=True)
+            num, disk = int(again["Number"]), again
     if not disk:
         # The number came from the window's list, and Windows hands USB sticks new numbers (after an earlier attempt, or a
         # re-plug). 2.0.2 blamed the stick here, before anything was written, and users retried the same stale number
@@ -1076,6 +1267,8 @@ def cli_write(argv):
         print(f"OK Windows lists {len(disks)} disk(s) now; USB: {', '.join(usb) or 'none'}")
         print(f"STOP 1401-DISK-RENUMBERED: Windows gave the stick a new disk number after it was picked (disk {num} is gone). "
               "Nothing was erased. The list of disks was reloaded: pick the stick again and press Write."); return 1
+    disk = repair_offline(disk)
+    num = int(disk.get("Number", num))
     ok, why = eligible(disk, "--allow-large" in argv)
     if not ok:
         print("STOP " + "; ".join(why)); return 1
@@ -1142,8 +1335,9 @@ def cli_write(argv):
             print(f"STOP 1401-FULL-INSTALLER: {e}", flush=True)
             print("OK your USB stick was not touched: nothing has been erased.", flush=True)
             return 1
-        global PART_CAP
+        global PART_CAP, FULL_INSTALLER_WRITE
         PART_CAP = fullinstaller.FIRST_PARTITION
+        FULL_INSTALLER_WRITE = True
     print(f"STEP erasing and writing disk {num} ({disk.get('FriendlyName')})", flush=True)
     opt_in = machine_handoff.opt_in(arm_apps="--arm-apps" in argv)
     res = write(disk, efi, info, allow_large="--allow-large" in argv, progress=progress, machine_profile=handoff,

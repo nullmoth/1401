@@ -381,9 +381,21 @@
    "license": "ISC",
    "class": "permissive"
   },
+  "watchthelight-labs/WTLI2CArrowLake": {
+   "license": "ISC",
+   "class": "permissive"
+  },
   "watchthelight-labs/LegionITEKbdFix": {
    "license": "ISC",
    "class": "permissive"
+  },
+  "watchthelight-labs/WTLLegionITEKbdFix": {
+   "license": "ISC",
+   "class": "permissive"
+  },
+  "Ersiter/Eric-AirportItlwm": {
+   "license": "GPL-2.0",
+   "class": "copyleft"
   },
   "Xiashangning/BigSurface": {
    "license": "GPL-3.0",

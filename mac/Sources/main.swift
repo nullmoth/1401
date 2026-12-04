@@ -9,10 +9,10 @@ import WebKit
 import UniformTypeIdentifiers
 
 struct Package {
-    static let version = "3.1"
-    static let name = "nullmoth-nvidia-3.1.tar.gz"
-    static let url = URL(string: "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.1/nullmoth-nvidia-3.1.tar.gz")!
-    static let sha256 = "e59b3183c53c9946fd123613bb06536a4a5c587120cb5383e62db6f1f672e4a1"
+    static let version = "3.2"
+    static let name = "nullmoth-nvidia-3.2.tar.gz"
+    static let url = URL(string: "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.2/nullmoth-nvidia-3.2.tar.gz")!
+    static let sha256 = "62c9a9ea9af8c418a1a923becde411f7962b151c742ad64253e37f46607fa26f"
 }
 // The AMD/Intel GPU and NPU driver (test): its own product and package, pinned like the NVIDIA driver's. An empty pin
 // means no build of it is published yet.
@@ -1511,7 +1511,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
         let res = Bundle.main.resourceURL!
         var args: [String]
         switch mode {
-        case "remove": args = ["--remove"]
+        case "remove": args = ["--remove", "--via", "app-button"]
         case "usbmap", "verbose", "tahoecancel": args = extra
         default:
             args = ["--pkg", pkg, "--sha", expectedSha ?? Package.sha256, "--tool", res.appendingPathComponent("NullMothSafe.efi").path,

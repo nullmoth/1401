@@ -22,6 +22,7 @@ This module only classifies and explains; it changes no config. policy.py and nu
 # Path each family takes. The value is what the user is told they will get.
 NATIVE = "full"                # Apple's own AMD driver: full acceleration.
 NATIVE_LEGACY = "legacy"       # Native only on an older macOS; basic display on 15/26.
+NATIVE_UNPROVEN = "unproven"   # Not on Apple's supported list for 15/26 and no field report with Metal; basic display at best.
 RDNA3 = "rdna3"                # No Apple driver (RX 7000); basic display, opt-in test driver for acceleration.
 RDNA4 = "rdna4"                # No Apple driver (RX 9070/9060); basic display, experimental community driver only.
 APU_VEGA = "apu-vega"          # Ryzen Vega iGPU; NootedRed covers it but is not bundled; basic display otherwise.
@@ -45,7 +46,7 @@ _RANGES = (
     (0x66A0, 0x66AF, "Vega 20 - Radeon VII (GCN 5)", NATIVE),
     (0x67C0, 0x67DF, "Polaris 10/20/30 - RX 470-590", NATIVE),
     (0x67E0, 0x67FF, "Polaris 11/21 - RX 460-560", NATIVE),
-    (0x6FDF, 0x6FDF, "Polaris 20 - RX 580 2048SP", NATIVE),
+    (0x6FDF, 0x6FDF, "Polaris 20 - RX 580 2048SP", NATIVE_UNPROVEN),
     (0x6980, 0x699F, "Polaris 12 - RX 540-550", NATIVE),
     (0x6860, 0x687F, "Vega 10 - RX Vega 56/64", NATIVE),
     (0x69A0, 0x69AF, "Vega 12 - Pro Vega 16/20", NATIVE),
@@ -54,9 +55,9 @@ _RANGES = (
     (0x7340, 0x734F, "Navi 14 - RX 5300/5500", NATIVE),
     (0x7360, 0x736F, "Navi 12 - Pro 5600M", NATIVE),
     (0x73A0, 0x73BF, "Navi 21 - RX 6800/6900", NATIVE),
-    (0x73C0, 0x73DF, "Navi 22 - RX 6700", NATIVE),
+    (0x73C0, 0x73DF, "Navi 22 - RX 6700", NATIVE_UNPROVEN),
     (0x73E0, 0x73FF, "Navi 23 - RX 6600/6650", NATIVE),
-    (0x7420, 0x743F, "Navi 24 - RX 6400/6500", NATIVE),
+    (0x7420, 0x743F, "Navi 24 - RX 6400/6500", NATIVE_UNPROVEN),
     # --- Navi 3x (RDNA 3): no Apple driver ---
     (0x7448, 0x745F, "Navi 31 - RX 7900", RDNA3),
     (0x7470, 0x747F, "Navi 32 - RX 7700/7800", RDNA3),
@@ -127,6 +128,9 @@ _NOTE = {
     NATIVE_LEGACY: ("Graphics: {name} ({family}) is an older AMD card; current macOS (15/26) dropped its driver. "
                     "Choose an older macOS for acceleration, or it runs on the firmware framebuffer: the desktop and "
                     "apps work, but with no graphics acceleration and at the resolution the firmware picked."),
+    # Navi 22 also gets the NootRX sentence (see note()); there is no field report with Metal for any of the three ranges.
+    NATIVE_UNPROVEN: ("Graphics: {name} ({family}) is not on Apple's supported list for this macOS; it may run with "
+                      "basic display only."),
     RDNA3: ("Graphics: {name} ({family}) has no Apple driver. macOS installs and runs on the firmware framebuffer "
             "(basic display: desktop and apps work, no acceleration, firmware resolution). Acceleration is available "
             "only through the opt-in NullMoth test driver, which is experimental and unproven on this card."),
@@ -151,7 +155,10 @@ def note(name, gpu):
     if c is None:
         return None
     family, path = c
-    return _NOTE[path].format(name=name, family=family)
+    text = _NOTE[path].format(name=name, family=family)
+    if path == NATIVE_UNPROVEN and 0x73C0 <= device_id(gpu) <= 0x73DF:
+        text += " A community driver, NootRX, exists; its licence stops 1401 from bundling it."
+    return text
 
 
 def notes(report, skip_ids=()):

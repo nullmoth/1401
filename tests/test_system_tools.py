@@ -24,7 +24,7 @@ class SystemTools(unittest.TestCase):
 
     def test_the_letter_check_rejects_anything_but_a_to_z(self):
         import inspect
-        src = inspect.getsource(usbwriter.write)
+        src = inspect.getsource(usbwriter._write_erased)
         self.assertIn("'^[A-Za-z]$'", src)
         self.assertIn("-lt 5 -and -not $letter;", src)
         self.assertNotIn("-and -not $letter.Trim();", src)

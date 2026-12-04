@@ -15,15 +15,18 @@ get_session returns Ellipsis if Apple's first Set-Cookie isn't session=. Here er
     python3 -m p1401.apple probe [darwin-major ...]   # metadata + signed chunklist + chunk 0, no multi-GB download
     python3 -m p1401.apple --selftest
 """
+import email
 import hashlib
 import http.client
 import json
 import os
 import random
 import re
+import shutil
 import string
 import socket
 import struct
+import subprocess
 import sys
 import time
 import urllib.error
@@ -106,6 +109,14 @@ WINDOW = 512 * 1024
 # 2.5 minutes in). In windowed mode allow this many empty connections in a row, backing off up to WINDOW_MAX_DELAY s each
 # (about 15 minutes in all), and every REFRESH_EVERY empty connections ask osrecovery for a fresh image URL and token.
 RESUMES_WINDOWED = 20
+# Window ladder: a connection that delivers nothing narrows the next request, and whole windows widen it again.
+def _windows():
+    """The window ladder: WINDOW (512 KiB), a quarter of it, a sixteenth of it. A function so a changed WINDOW is honoured."""
+    return (WINDOW, max(WINDOW // 4, 1), max(WINDOW // 16, 1))
+
+
+WINDOW_NARROW_EVERY = 4   # empty connections in a row per step down the ladder
+WINDOW_GROW_AFTER = 8     # whole windows in a row per step back up
 WINDOW_MAX_DELAY = 60
 REFRESH_EVERY = 4
 
@@ -167,7 +178,7 @@ def _open(url, headers, data=None, sleep=None, doh=None):
     # same request goes to the address DNS-over-HTTPS gives, with the real Host header; the image is still Apple's and is
     # still checked chunk by chunk against Apple's signed chunklist.
     req = urllib.request.Request(url, headers={"Connection": "close", "User-Agent": UA, **headers}, data=data)
-    rerouted = secured = by_name_again = False
+    rerouted = secured = by_name_again = curled = False
     by_name = req
     # +3: each reroute (HTTPS, DNS-over-HTTPS, back to the name) happens at most once and gets its own try. WAS
     # range(OPEN_TRIES): a reroute on the last try ended the loop and _open returned None ("'NoneType' object has no
@@ -227,6 +238,16 @@ def _open(url, headers, data=None, sleep=None, doh=None):
             if attempt + 1 < OPEN_TRIES and _transient(e):
                 (sleep or time.sleep)(2 ** (attempt + 1))
                 continue
+            # Third transport (field: 131 stops "SSL: UNEXPECTED_EOF_WHILE_READING", 39 WinErrors): Windows' own curl.exe
+            # speaks through Schannel and the system proxy, which a network that cuts Python's TLS often lets through.
+            # osrecovery only (its answers are small); the image CDN stays on the plain-HTTP route checked chunk by chunk.
+            if (urlparse(url).hostname == "osrecovery.apple.com" and not curled and _transient(e)
+                    and not isinstance(e, urllib.error.HTTPError)):
+                curled = True
+                got = _via_curl(url, {"Connection": "close", "User-Agent": UA, **headers}, data)
+                if got is not None:
+                    print("(osrecovery.apple.com was cut for Python's connection; Windows' own curl got through)", flush=True)
+                    return got
             # Eight write logs ended here with osrecovery cut off over HTTP and then over HTTPS too ("SSL:
             # UNEXPECTED_EOF_WHILE_READING" on every try): something between the PC and Apple drops both, and the bare
             # error left the user nothing to do.
@@ -259,8 +280,83 @@ def _open(url, headers, data=None, sleep=None, doh=None):
                 advice = (f" - two different Apple download servers answered {e.code} through this network, so something "
                           "on the way (a proxy, or web/HTTP scanning in an antivirus) is breaking the download. Turn that "
                           "scanning off, or connect through a phone hotspot or a VPN, and press Next again.")
-            raise AppleError(f"{url}: {type(e).__name__}: {e}{advice}") from e
+            raise AppleError(f"{url}: {type(e).__name__}: {e}{_tls_reason(e)}{advice}") from e
     raise AppleError(f"{url}: no answer after {OPEN_TRIES + 3} tries")  # never return None to a caller
+
+
+class _Curled:
+    """What curl.exe returned, shaped like the urlopen response the callers read: .headers, .read(), .status."""
+    def __init__(self, status, headers, body, url):
+        self.status, self.headers, self._body, self.url = status, headers, body, url
+
+    def read(self, n=-1):
+        out, self._body = (self._body, b"") if n is None or n < 0 else (self._body[:n], self._body[n:])
+        return out
+
+    def getcode(self):
+        return self.status
+
+    def geturl(self):
+        return self.url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _curl_path():
+    import shutil  # noqa: PLC0415
+    root = os.environ.get("SystemRoot")
+    sys32 = os.path.join(root, "System32", "curl.exe") if root else ""
+    return sys32 if sys32 and os.path.isfile(sys32) else shutil.which("curl.exe") or shutil.which("curl")
+
+
+def _via_curl(url, headers, data=None, run=None):
+    """One request through curl (Schannel and the system proxy on Windows). Returns a response-like object, or None when
+    curl is missing, fails, or answers with an HTTP error status (the caller's own error handling then stands)."""
+    exe = _curl_path()
+    if not exe:
+        return None
+    cmd = [exe, "-sS", "-i", "--max-time", "60", "-X", "POST" if data is not None else "GET"]
+    for k, v in headers.items():
+        cmd += ["-H", f"{k}: {v}"]
+    if data is not None:
+        cmd += ["--data-binary", "@-"]
+    cmd.append(url)
+    try:
+        done = (run or subprocess.run)(cmd, input=data if data is not None else None, capture_output=True, timeout=75)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0 or not done.stdout:
+        return None
+    raw = done.stdout
+    # proxy CONNECT and 100 Continue blocks come first; the last header block belongs to the real answer
+    while raw.startswith(b"HTTP/") and b"\r\n\r\n" in raw:
+        head, rest = raw.split(b"\r\n\r\n", 1)
+        if rest.startswith(b"HTTP/"):
+            raw = rest
+            continue
+        status = int(head.split(b"\r\n", 1)[0].split(b" ")[1])
+        if status >= 400:
+            return None
+        return _Curled(status, email.message_from_bytes(head.split(b"\r\n", 1)[1] if b"\r\n" in head else b""), rest, url)
+    return None
+
+
+def _tls_reason(e):
+    """The exact TLS failure for the stop line ("[TLS cut: UNEXPECTED_EOF_WHILE_READING]"), so a report tells a network that
+    drops the handshake from one that refuses a certificate. Empty when the error is not a TLS error. Never raises."""
+    try:
+        import ssl  # noqa: PLC0415
+        inner = getattr(e, "reason", e)
+        if isinstance(inner, ssl.SSLError):
+            reason = getattr(inner, "reason", None) or (inner.args[1] if len(inner.args) > 1 else None) or inner.args[0]
+            return f" [TLS cut: {str(reason).strip()[:80]}]"
+    except Exception:  # noqa: BLE001 - a description only
+        pass
+    return ""
 
 
 def _hex(n):
@@ -456,10 +552,77 @@ def preflight(info):
     return {"chunklist": cl, "chunks": len(chunks), "bytes": total, "sampled": got}
 
 
+CACHE_META = "download.json"
+CACHE_MARGIN = 64 << 20  # free space kept beyond the image itself
+
+
 def download(info, usb_root, progress=None):
     """Streams the recovery image into <usb_root>/com.apple.recovery.boot/, checking every chunk as it arrives.
     Writes to .part files and only renames them after the last chunk checks out, so a half image never looks done."""
-    dest = os.path.join(usb_root, "com.apple.recovery.boot")
+    return _download(info, os.path.join(usb_root, "com.apple.recovery.boot"), progress)
+
+
+def download_to_cache(info, cache_dir, progress=None):
+    """The same download as download(), into a folder on the PC instead of the stick, so a download that fails leaves the
+    stick untouched. A small JSON beside the .part file records how many bytes were verified; a later call with the same
+    chunklist resumes at that chunk boundary instead of starting over. Nothing is trusted from the previous run except
+    bytes that were already hashed against Apple's signed chunklist when they were written."""
+    return _download(info, cache_dir, progress, cache=True)
+
+
+def _need_space(dest, need):
+    """Stops with the drive named when the folder's drive cannot hold the image. Never silent: a failed check is reported."""
+    probe = dest
+    while probe and not os.path.isdir(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    try:
+        free = shutil.disk_usage(probe or ".").free
+    except OSError as e:
+        raise AppleError(f"could not check the free space for the download ({e}); free some space on the drive that holds "
+                         f"{dest} and press Next") from None
+    if free < need + CACHE_MARGIN:
+        drive = os.path.splitdrive(os.path.abspath(dest))[0] or os.path.abspath(dest)
+        raise AppleError(f"the macOS recovery image needs {(need + CACHE_MARGIN) / 1e9:.1f} GB free on drive {drive} and only "
+                         f"{free / 1e9:.1f} GB is free. Free some space there and press Next. The USB stick was not touched.")
+
+
+def _cache_resume_at(dest, img, cl, chunks):
+    """Bytes of a cached download that are safe to keep: a chunk boundary no later than what was verified, and only when the
+    metadata names this exact chunklist and the .part file really holds that many bytes. Anything else starts over."""
+    try:
+        with open(os.path.join(dest, CACHE_META), "r", encoding="utf-8") as fh:
+            meta = json.load(fh)
+        have = os.path.getsize(img + ".part")
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(meta, dict) or meta.get("chunklist_sha256") != hashlib.sha256(cl).hexdigest() \
+            or meta.get("image") != os.path.basename(img):
+        return 0
+    want = meta.get("verified_bytes")
+    if not isinstance(want, int) or want <= 0:
+        return 0
+    at = 0
+    for size, _ in chunks:
+        if at + size > min(want, have):
+            break
+        at += size
+    return at
+
+
+def _save_cache_meta(dest, img, cl, verified):
+    tmp = os.path.join(dest, CACHE_META + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"image": os.path.basename(img), "chunklist_sha256": hashlib.sha256(cl).hexdigest(),
+                   "verified_bytes": verified}, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, os.path.join(dest, CACHE_META))
+
+
+def _download(info, dest, progress=None, cache=False):
     os.makedirs(dest, exist_ok=True)
     # preflight() already fetched and verified this before the stick was erased; asking oscdn for it a second
     # time is one more chance for an edge to refuse after the disk is already gone.
@@ -469,9 +632,18 @@ def download(info, usb_root, progress=None):
     img = os.path.join(dest, os.path.basename(urlparse(info["image_url"]).path))
     cnk = os.path.splitext(img)[0] + ".chunklist"
     done = 0
+    skip = 0         # chunks already verified in a cached .part file (cache mode only)
+    if cache:
+        done = _cache_resume_at(dest, img, cl, chunks)
+        if done:
+            skip = next(i for i in range(len(chunks) + 1) if sum(s for s, _ in chunks[:i]) == done)
+            print(f"OK resuming the cached download at {done * 100 // total}% ({done} of {total} bytes already checked)",
+                  flush=True)
+        _need_space(dest, total - done)
     resumes = stalled = 0
     window = 0       # 0 = ask for the rest of the image; WINDOW once the network has cut a stream
-    conn_start = 0   # image offset where the current connection started
+    ladder_i = ok_run = 0  # index into _windows(); how many whole windows in a row arrived since the last narrowing
+    conn_start = done  # image offset where the current connection started
     # What each connection did, for the STOP line. 1.9.0 logs (10-10, 15 writes): "stream ended at 1048576 ... 20 in a row
     # with no progress" reported only the first drop, so nobody could tell whether the resumes got empty 206s, resets
     # or refusals.
@@ -480,7 +652,10 @@ def download(info, usb_root, progress=None):
         trail.append(f"{time.monotonic() - t0:.0f}s {s}")
         del trail[1:-7]  # the first cut (how much one full stream got) plus the last seven
     try:
-        r = _asset(info["image_url"], info["image_token"])
+        if done:
+            r = _resume(info, done, 0, delay=0)
+        else:
+            r = _asset(info["image_url"], info["image_token"])
     except AppleError as e:
         # A 1.15 write log: "HTTP Error 403: Forbidden" on the very first image request, before any byte. The
         # resume path already swaps in a fresh URL and token on a 403; the first request now does the same, once.
@@ -498,8 +673,8 @@ def download(info, usb_root, progress=None):
     # UnboundLocalError and hid the real error (1.9.0 write log, 10-10)
     fh = None
     try:
-        with _open_part(img + ".part", dest) as fh:
-            for i, (size, sha) in enumerate(chunks, 1):
+        with _open_part(img + ".part", dest, keep_at=done if skip else None) as fh:
+            for i, (size, sha) in enumerate(chunks[skip:], skip + 1):
                 part = bytearray()
                 while True:
                     before = len(part)
@@ -523,6 +698,10 @@ def download(info, usb_root, progress=None):
                             r.close()
                             r = _resume(info, pos, window, delay=0)
                             conn_start, stalled = pos, 0
+                            ok_run += 1
+                            if ok_run >= WINDOW_GROW_AFTER and ladder_i:
+                                ladder_i, ok_run = ladder_i - 1, 0
+                                window = _windows()[ladder_i]
                             continue
                         # The stream dropped: ask for the rest from the last byte received. Every byte is still
                         # checked against Apple's signed chunklist, so a resumed stream cannot change the image.
@@ -549,7 +728,13 @@ def download(info, usb_root, progress=None):
                             print(f"(no data from the download server on {stalled} connection(s) in a row at "
                                   f"{(done + len(part)) * 100 // total}% - still trying, up to "
                                   f"{limit} before stopping; each wait is up to {WINDOW_MAX_DELAY} s)", flush=True)
-                            window = WINDOW  # from now on never ask for more than one window per connection
+                            # From now on never ask for more than one window per connection. Connections that
+                            # deliver nothing narrow the window (512 KiB, then 128, then 32): a network that
+                            # answers a big window with an empty body may still let a small one through. Every
+                            # byte is still checked against the signed chunklist.
+                            ok_run = 0
+                            ladder_i = max(ladder_i, min(len(_windows()) - 1, stalled // WINDOW_NARROW_EVERY))
+                            window = _windows()[ladder_i]
                             try:
                                 # back off when nothing arrives
                                 r = _resume(info, pos, window, delay=min(2 ** stalled, WINDOW_MAX_DELAY))
@@ -595,12 +780,18 @@ def download(info, usb_root, progress=None):
                         buf = b""
                     if hashlib.sha256(buf).digest() != sha:
                         raise AppleError(f"chunk {i}/{len(chunks)} of {info['product']} fails Apple's hash twice - download "
-                                         f"refused. Something on this network or computer changes the download: turn off "
-                                         f"web/HTTP scanning in your antivirus, or connect through a phone hotspot or a VPN, "
-                                         f"and press Next")
+                                         f"refused. The network changed the data on its way here: something on this network or "
+                                         f"computer rewrites the download. Turn off web/HTTP scanning in your antivirus, or "
+                                         f"connect through a phone hotspot or a VPN, and press Next. If it keeps stopping "
+                                         f"here, download the recovery image on another computer and choose \"Use a macOS "
+                                         f"recovery image I downloaded\"")
                 fh = _write_settled(fh, img + ".part", done, buf)
                 done += size
                 stalled = 0
+                if cache:
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                    _save_cache_meta(dest, img, cl, done)
                 if progress:
                     progress(done, total)
             if r.read(1):
@@ -613,6 +804,11 @@ def download(info, usb_root, progress=None):
         fh.write(cl)
     os.replace(img + ".part", img)
     os.replace(cnk + ".part", cnk)
+    if cache:
+        try:
+            os.remove(os.path.join(dest, CACHE_META))
+        except OSError:
+            pass
     return {"image": img, "chunklist": cnk, "bytes": total, "chunks": len(chunks)}
 
 
@@ -752,31 +948,82 @@ def copy_local(info, usb_root, progress=None):
     img = os.path.join(dest, os.path.basename(info["image_path"]))
     cnk = os.path.splitext(img)[0] + ".chunklist"
     done = 0
-    with open(info["image_path"], "rb") as src, open(img + ".part", "wb") as fh:
-        for i, (size, digest) in enumerate(chunks, 1):
-            buf = src.read(size)
-            if hashlib.sha256(buf).digest() != digest:
-                raise AppleError(f"chunk {i}/{len(chunks)} of {os.path.basename(info['image_path'])} fails Apple's hash - refused")
-            fh.write(buf)
-            done += size
-            if progress:
-                progress(done, total)
-    with open(cnk + ".part", "wb") as fh:
+    fh = None
+    try:
+        with open(info["image_path"], "rb") as src, _open_part(img + ".part", dest) as fh:
+            for i, (size, digest) in enumerate(chunks, 1):
+                buf = src.read(size)
+                if hashlib.sha256(buf).digest() != digest:
+                    raise AppleError(f"chunk {i}/{len(chunks)} of {os.path.basename(info['image_path'])} fails Apple's hash - refused")
+                # the same settled write as a download: a stick that drops off the bus for a few seconds is waited for
+                fh = _write_settled(fh, img + ".part", done, buf)
+                done += size
+                if progress:
+                    progress(done, total)
+    finally:
+        if fh is not None:
+            fh.close()  # the handle may be a reopened one (_write_settled); the with only closed the first
+    with _open_part(cnk + ".part", dest) as fh:
         fh.write(cl)
     os.replace(img + ".part", img)
     os.replace(cnk + ".part", cnk)
     return {"image": img, "chunklist": cnk, "bytes": total, "chunks": len(chunks)}
 
 
-def _open_part(path, dest, tries=6, sleep=None):
+# A stick that drops off the bus for a few seconds (a bus-powered hub, a loose port) comes back as the same stick. Writes that
+# fail with these errors wait for it, up to STICK_WAIT seconds per file, instead of burning the fixed retries in a second.
+STICK_WAIT = 60
+STICK_NAME = "the USB stick"   # set by the writer so the stop names the stick
+STICK_BACK = None              # optional callable() -> True when the stick is reachable again (set by the writer)
+_DROPPED_ERRNO = (5, 22)
+_DROPPED_WINERROR = (433, 1167)
+
+
+def _stick_dropped(error):
+    """True for the errors a vanished-then-returning stick produces (access denied / invalid argument on a handle that was
+    fine, or Windows' "device does not exist" / "device is not connected")."""
+    return isinstance(error, OSError) and (getattr(error, "errno", None) in _DROPPED_ERRNO
+                                           or getattr(error, "winerror", None) in _DROPPED_WINERROR)
+
+
+def _wait_for_stick(path, sleep, limit=STICK_WAIT, step=2):
+    """Waits until the stick's folder is reachable again, at most `limit` seconds. Returns the seconds waited (and says so in
+    the log); raises AppleError naming the stick when it does not come back."""
+    waited = 0
+    while True:
+        back = STICK_BACK() if STICK_BACK else os.path.isdir(os.path.dirname(path))
+        if back:
+            if waited:
+                print(f"(the stick came back after {waited}s)", flush=True)
+            return waited
+        if waited >= limit:
+            raise AppleError(f"{STICK_NAME} stopped answering and did not come back within {limit} seconds. Plug it straight "
+                             f"into a USB port on the back of the PC (not a hub or the front panel) and press Next again; "
+                             f"if it happens again, use another USB stick.")
+        sleep(step)
+        waited += step
+
+
+def _open_part(path, dest, tries=6, sleep=None, keep_at=None):
     """Creates a .part file in dest, making dest again if the stick's volume dropped it. 1.15 write log: the folder was
     made on the freshly erased stick, the chunklist arrived, and opening the image file then failed "No such file or
     directory" because Windows had re-mounted the stick in between and the new volume did not have the folder."""
     sleep = sleep or time.sleep
     for attempt in range(tries):
         try:
+            if keep_at:
+                # a cached .part file: keep the verified bytes, drop anything after them
+                fh = open(path, "r+b")
+                fh.seek(keep_at)
+                fh.truncate()
+                return fh
             return open(path, "wb")
-        except FileNotFoundError:
+        except OSError as error:
+            if _stick_dropped(error) and not isinstance(error, FileNotFoundError):
+                _wait_for_stick(path, sleep)
+                continue
+            if not isinstance(error, FileNotFoundError):
+                raise
             if attempt == tries - 1:
                 raise
             print("(the stick's folder disappeared; making it again)", flush=True)
@@ -793,17 +1040,34 @@ def _open_part(path, dest, tries=6, sleep=None):
                     pass
 
 
-def _write_settled(fh, path, offset, buf, tries=6, sleep=time.sleep):
+def _write_settled(fh, path, offset, buf, tries=6, sleep=time.sleep, max_drops=20):
     """Writes buf at offset, surviving the stick's volume blinking out under the open file: 1.5.0 log 10-10, Windows
     re-mounted a just-formatted stick mid-download and the next write failed "PermissionError: [Errno 13]". The partial
-    image is reopened at the same offset and the write repeated; every chunk is still hash-checked before this."""
-    for attempt in range(tries):
+    image is reopened at the same offset and the write repeated; every chunk is still hash-checked before this.
+    A stick that dropped off the bus (access denied / invalid argument / device not connected) is waited for up to
+    STICK_WAIT seconds per drop instead of using up the fixed tries, and a drop that never recovers stops with the stick named."""
+    attempt = drops = 0
+    while True:
         try:
             fh.write(buf)
             return fh
         except OSError as error:
-            if attempt == tries - 1:
-                raise
+            if _stick_dropped(error):
+                drops += 1
+                if drops > max_drops:
+                    raise
+                try:
+                    fh.close()
+                except OSError:
+                    pass
+                _wait_for_stick(path, sleep)
+                if not os.path.isfile(path):
+                    raise AppleError(f"{STICK_NAME} came back without the partly written image. Press Next to write it "
+                                     f"again; the download is already on this PC.") from None
+            else:
+                attempt += 1
+                if attempt >= tries:
+                    raise
             print(f"(the stick was busy: {type(error).__name__}; writing that piece again)", flush=True)
             try:
                 fh.close()
@@ -820,7 +1084,6 @@ def _write_settled(fh, path, offset, buf, tries=6, sleep=time.sleep):
                 fh.truncate()
             except OSError:
                 fh = _Broken()
-    return fh
 
 
 class _Broken:

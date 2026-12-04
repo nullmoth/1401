@@ -92,7 +92,7 @@ enum ArmApps {
     /// Privileged.run does not return the exit status, so success is the marker line and nothing else.
     static func installCommand(package: String, sha: String) -> String? {
         guard validSha(sha) else { return nil }
-        let q = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let q = Privileged.shellQuote
         return "umask 077; d=$(/usr/bin/mktemp -d /private/var/root/nullmoth-arm.XXXXXXXX) || { echo 'STOP: no private folder'; exit 1; }; "
             + "trap '/bin/rm -rf \"$d\"' EXIT; /bin/chmod 700 \"$d\" || exit 1; "
             + "/bin/cp -X \(q(package)) \"$d/p.tar.gz\" || { echo 'STOP: could not copy the package'; exit 1; }; "

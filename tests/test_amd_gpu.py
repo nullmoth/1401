@@ -12,16 +12,16 @@ CASES = {
     # Native (Apple's own driver) - full acceleration.
     "67DF": (amd_gpu.NATIVE, "full acceleration"),       # Polaris 10 - RX 480/580
     "67EF": (amd_gpu.NATIVE, "full acceleration"),       # Polaris 11 - RX 460/560 (field)
-    "6FDF": (amd_gpu.NATIVE, "full acceleration"),       # RX 580 2048SP
+    "6FDF": (amd_gpu.NATIVE_UNPROVEN, "basic display only"),       # RX 580 2048SP
     "687F": (amd_gpu.NATIVE, "full acceleration"),       # Vega 64
     "66AF": (amd_gpu.NATIVE, "full acceleration"),       # Radeon VII
     "731F": (amd_gpu.NATIVE, "full acceleration"),       # Navi 10 - RX 5700 XT (field)
     "7340": (amd_gpu.NATIVE, "full acceleration"),       # Navi 14 - RX 5500 XT (field)
     "73BF": (amd_gpu.NATIVE, "full acceleration"),       # Navi 21 - RX 6800/6900 (field)
-    "73DF": (amd_gpu.NATIVE, "full acceleration"),       # Navi 22 - RX 6700 XT (field)
+    "73DF": (amd_gpu.NATIVE_UNPROVEN, "basic display only"),       # Navi 22 - RX 6700 XT (field)
     "73EF": (amd_gpu.NATIVE, "full acceleration"),       # Navi 23 - RX 6650 (field)
     "73FF": (amd_gpu.NATIVE, "full acceleration"),       # Navi 23 - RX 6600 (field)
-    "743F": (amd_gpu.NATIVE, "full acceleration"),       # Navi 24 - RX 6400/6500
+    "743F": (amd_gpu.NATIVE_UNPROVEN, "basic display only"),       # Navi 24 - RX 6400/6500
     # Pre-Polaris GCN - dropped by current macOS.
     "683F": (amd_gpu.NATIVE_LEGACY, "older AMD card"),   # Cape Verde (field)
     "6660": (amd_gpu.NATIVE_LEGACY, "older AMD card"),   # Mars (field)
@@ -50,6 +50,24 @@ def gpu(did, device_type="Discrete GPU"):
     return {"Manufacturer": "AMD", "Device ID": "1002-" + did, "Device Type": device_type}
 
 
+class UnprovenRanges(unittest.TestCase):
+    def test_6fdf_is_unproven_and_not_promised_acceleration(self):
+        self.assertEqual(amd_gpu.classify(gpu("6FDF"))[1], amd_gpu.NATIVE_UNPROVEN)
+        self.assertNotIn("full acceleration", amd_gpu.note("Radeon", gpu("6FDF")))
+
+    def test_navi_22_note_names_nootrx_and_the_licence(self):
+        n = amd_gpu.note("Radeon", gpu("73DF"))
+        self.assertIn("NootRX", n)
+        self.assertIn("licence", n)
+
+    def test_navi_24_has_no_nootrx_sentence(self):
+        self.assertNotIn("NootRX", amd_gpu.note("Radeon", gpu("743F")))
+
+    def test_navi_21_and_23_stay_native(self):
+        for did in ("73BF", "73EF", "73FF"):
+            self.assertEqual(amd_gpu.classify(gpu(did))[1], amd_gpu.NATIVE, did)
+
+
 class Families(unittest.TestCase):
     def test_every_family_maps_to_the_right_path_and_notice(self):
         for did, (path, word) in CASES.items():
@@ -64,15 +82,15 @@ class Families(unittest.TestCase):
             self.assertTrue(amd_gpu.note("Radeon", gpu(did)).startswith("Graphics:"))
 
     def test_native_is_never_called_basic_and_unsupported_is_never_called_full(self):
-        self.assertNotIn("basic display", amd_gpu.note("RX 6700 XT", gpu("73DF")))
-        self.assertIn("full acceleration after", amd_gpu.note("RX 6700 XT", gpu("73DF")))
+        self.assertNotIn("basic display", amd_gpu.note("RX 6800", gpu("73BF")))
+        self.assertIn("full acceleration after", amd_gpu.note("RX 6800", gpu("73BF")))
         for did in ("744C", "7550", "15D8"):
             # none of the unsupported cards promises acceleration ("- full acceleration after macOS installs")
             self.assertNotIn("full acceleration after", amd_gpu.note("Radeon", gpu(did)))
             self.assertIn("basic display", amd_gpu.note("Radeon", gpu(did)))
 
     def test_lower_case_device_id_is_accepted(self):
-        self.assertEqual(amd_gpu.classify({"Device ID": "1002-73df"})[1], amd_gpu.NATIVE)
+        self.assertEqual(amd_gpu.classify({"Device ID": "1002-73bf"})[1], amd_gpu.NATIVE)
 
     # --- negative controls: these must NOT be classified as a known AMD GPU ---
     def test_non_amd_gpu_is_not_classified(self):

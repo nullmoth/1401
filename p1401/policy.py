@@ -13,7 +13,7 @@ import os
 import plistlib
 import re
 
-from . import nullmoth
+from . import audio_fallback, nullmoth, utbmap
 
 BOOT = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
 SIP_ON = bytes(4)
@@ -296,6 +296,17 @@ def apply(config_path, result, policy):
     def change(rule, before, after, why):
         changes.append({"rule": rule, "before": before, "after": after, "why": why})
 
+    # 0b. XhciPortLimit stays as the builder set it. OpenCore's own changelog: 0.9.3 "Improved XhciPortLimit quirk on macOS 11 to
+    # 14" and 1.0.7 "Improved XhciPortLimit compatibility with macOS Tahoe", so it works on 11 to 26 and is not touched there.
+    # On Darwin 27 nothing is known, so the quirk is left too and the report records it for a run to settle.
+    if _darwin(result.macos_version) >= (27, 0, 0):
+        usbc = (result.hardware or {}).get("USB Controllers") or {}
+        names = list(usbc) if isinstance(usbc, dict) else [(x or {}).get("name", "") for x in usbc]
+        xhci = sum(1 for n in names if re.search(r"xhci|USB 3|eXtensible", str(n), re.I))
+        on = bool(cfg["Kernel"]["Quirks"].get("XhciPortLimit"))
+        change("xhci-port-limit-27-record", f"XhciPortLimit={on}", f"XhciPortLimit={on}",
+               f"kept as built on Darwin 27; {xhci} xHCI controller(s) in the scan (port counts are not in the scan)")
+
     # 1. Tahoe + AMD dGPU: WhateverGreen out, pikera as a kernel patch.
     if tahoe and amd_dgpu and "WhateverGreen.kext" in enabled:
         if intel_igpu:
@@ -410,6 +421,10 @@ def apply(config_path, result, policy):
                             if ctr_on else
                             "This build does not re-map the cores, so the BIOS setting is required."))
         change("hybrid-intel-bios", "", note, "hybrid-core Intel stops at the kernel hand-off (EXITBS:START)")
+
+    # A USB4 or Thunderbolt controller: no config rule changes; the note tells the user how the USB-C ports get mapped.
+    if utbmap.usb4_present(result.hardware):
+        change("thunderbolt-usbc-only-note", "", utbmap.HINT, "no Thunderbolt route in the installer")
 
     # 2c. The stick listed boot-args in NVRAM->Delete, so booting it once replaced the boot flags of a machine that
     # already runs macOS (its -no_compat_check went with them and macOS refused to boot). Without Delete, OpenCore still
@@ -655,6 +670,9 @@ def apply(config_path, result, policy):
         cfg["Booter"]["Quirks"]["ResizeAppleGpuBars"] = 0
         cfg["UEFI"]["Quirks"]["ResizeGpuBars"] = -1
         change("nullmoth-installer-bar", "", "ResizeAppleGpuBars=0", "keeps the installer's screen alive on a Resizable BAR NVIDIA card")
+
+    # 3b. macOS 15 and a codec with no AppleALC layout: NMXAudio is the audio fallback (boot-arg only; see audio_fallback).
+    audio_fallback.apply(cfg, result.hardware, enabled, _darwin(result.macos_version)[0], change)
 
     # 4. SIP: the least that the chosen features need (the driver's tested value wins when it applies).
     voodoo = tahoe and policy.tahoe_audio == "voodoohda" and any(

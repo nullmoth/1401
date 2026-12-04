@@ -59,7 +59,7 @@ enum EfiCheck {
         do { try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]) }
         catch { return ["ok": false, "why": "Could not make a temporary folder: \(error.localizedDescription)"] }
         defer { try? fm.removeItem(at: dir) }
-        let q = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let q = Privileged.shellQuote
         let cmd = Privileged.bundleScript(res.appendingPathComponent("nullmoth-setup.sh").path, ["--efi-read", dir.path])
             + " && /usr/sbin/diskutil mount \"$(/bin/cat " + q(dir.appendingPathComponent("partition").path) + ")\""
         let r = Privileged.run(cmd, timeout: 5 * 60)

@@ -3,6 +3,7 @@ tables at both ends, write a fresh MBR layout with one bootable FAT32 partition 
 diskpart clean can fail on a stick that Windows still has mounted ("Access is denied", "volume not valid", "device is not ready",
 hung retries) because Windows still held the stick's mounted volume. Locking the volumes first is what makes this reliable."""
 import ctypes
+import hashlib
 import os
 import struct
 import time
@@ -148,7 +149,122 @@ def _write_at(k, h, off, data):
     return 0
 
 
-def wipe_mbr_fat32(disk, size, part_size, say=print):
+class HealthError(DiskError):
+    """The stick failed the pre-erase health probe. The text names the stick and the cause."""
+
+
+HEALTH_BLOCKS = 16
+HEALTH_BLOCK = MiB
+
+
+def health_offsets(limit):
+    """Where the probe writes: 16 block offsets (1 MiB each) inside [0, limit), never the first MiB, always the last
+    4 MiB, and every power-of-two GiB below that. A stick that reports more capacity than it has wraps or drops writes
+    past its real end, so the offsets must reach the end, not only the start."""
+    limit = (limit // MiB) * MiB
+    last = limit - 4 * MiB
+    if last < MiB:
+        return [MiB] if limit >= 2 * MiB else []
+    picks = {last}
+    gib = 1 << 30
+    while gib < last:
+        picks.add(gib)
+        gib <<= 1
+    step = max((last - MiB) // (HEALTH_BLOCKS), MiB)
+    pos = MiB
+    while len(picks) < HEALTH_BLOCKS and pos < last:
+        picks.add((pos // MiB) * MiB)
+        pos += step
+    out = sorted(picks)
+    return out if len(out) <= HEALTH_BLOCKS else out[:HEALTH_BLOCKS - 1] + [last]
+
+
+def _health_block(offset, run_id):
+    seed = hashlib.sha256(offset.to_bytes(8, "little") + run_id).digest()
+    return seed * (HEALTH_BLOCK // len(seed))
+
+
+def health_probe(dev, size, part_size, stick, say=print, run_id=None):
+    """Writes a position-tagged 1 MiB block at 16 offsets across min(size, part_size), then reads every block back.
+    dev needs write_at(off, data) -> 0 or a Windows error, read_at(off, n) -> (0 or error, bytes), flush() -> 0 or error,
+    reopen() -> a device for the read pass. Raises HealthError (naming the stick) on the first sign of a counterfeit,
+    write-protected or unresponsive stick; says one OK line when every block was kept."""
+    run_id = run_id or os.urandom(16)
+    offs = health_offsets(min(int(size), int(part_size)))
+    if not offs:
+        raise HealthError(f"{stick} is too small to test")
+    def stopped(err):
+        return err in (1117, 433, 1167, 21, 1460, 121)
+    for off in offs:
+        err = dev.write_at(off, _health_block(off, run_id))
+        if err:
+            if stopped(err):
+                raise HealthError(f"{stick} stopped answering while its health was tested (Windows error {err}). Plug it into "
+                                  f"a port on the back of the PC, or use another USB stick. It was not erased.")
+            raise HealthError(f"{stick} is write-protected or failing: a test write at {off // MiB} MiB was refused (Windows "
+                              f"error {err}). Check for a lock switch, or use another USB stick. It was not erased.")
+    err = dev.flush()
+    if err and stopped(err):
+        raise HealthError(f"{stick} stopped answering while its health was tested (Windows error {err}). It was not erased.")
+    rd = dev.reopen()
+    try:
+        for off in offs:
+            err, got = rd.read_at(off, HEALTH_BLOCK)
+            if err:
+                if stopped(err):
+                    raise HealthError(f"{stick} stopped answering while its health was tested (Windows error {err}). It was not erased.")
+                raise HealthError(f"{stick} is write-protected or failing: a test read at {off // MiB} MiB failed (Windows error "
+                                  f"{err}). It was not erased.")
+            if got != _health_block(off, run_id):
+                raise HealthError(f"{stick} does not keep what is written to it (counterfeit size): the test block at "
+                                  f"{off // MiB} MiB read back different. It reports {int(size) / (1 << 30):.0f} GiB but cannot "
+                                  f"hold that much. Use a different USB stick, from a brand you know. It was not erased.")
+    finally:
+        getattr(rd, "close", lambda: None)()
+    say(f"OK stick health: {len(offs)} blocks across {min(int(size), int(part_size)) / (1 << 30):.1f} GiB kept")
+
+
+class _Win32Dev:
+    """The probe's view of a physical drive handle."""
+    def __init__(self, k, disk, handle, own=False):
+        self.k, self.disk, self.h, self.own = k, int(disk), handle, own
+
+    def write_at(self, off, data):
+        return _write_at(self.k, self.h, off, data)
+
+    def read_at(self, off, n):
+        k = self.k
+        if not k.SetFilePointerEx(self.h, off, None, 0):
+            return (ctypes.get_last_error() or -1), b""
+        buf = ctypes.create_string_buffer(n)
+        got = wintypes.DWORD(0)
+        k.ReadFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+        if not k.ReadFile(self.h, buf, n, ctypes.byref(got), None):
+            return (ctypes.get_last_error() or -1), b""
+        return 0, buf.raw[:got.value]
+
+    def flush(self):
+        return 0 if self.k.FlushFileBuffers(self.h) else (ctypes.get_last_error() or -1)
+
+    def reopen(self):
+        # a new handle, so the read pass does not come from this handle's buffers
+        self.flush()
+        return _Win32Dev(self.k, self.disk, _open(self.k, rf"\\.\PhysicalDrive{self.disk}"), own=True)
+
+    def close(self):
+        if self.own:
+            self.k.CloseHandle(self.h)
+
+
+def run_health(k, disk, handle, size, part_size, stick, say):
+    """Runs the probe on an open handle unless NM_SKIP_HEALTH=1; the handle is the one the erase is about to use."""
+    if os.environ.get("NM_SKIP_HEALTH") == "1":
+        say("(stick health test skipped: NM_SKIP_HEALTH=1)")
+        return
+    health_probe(_Win32Dev(k, disk, handle), size, part_size, stick, say)
+
+
+def wipe_mbr_fat32(disk, size, part_size, say=print, stick="the USB stick", probe_span=None):
     """disk = PhysicalDrive number, size = disk bytes. Leaves one empty MBR partition (type 0x0C, active) of part_size bytes."""
     k = _k32()
     held = []
@@ -171,7 +287,9 @@ def wipe_mbr_fat32(disk, size, part_size, say=print):
                 # writes to an offline disk are allowed (diskpart clean does the same). Online again in finally.
                 offline = _open(k, rf"\\.\PhysicalDrive{int(disk)}")
                 if not _disk_offline(k, offline, True):
-                    raise DiskError(f"another program is using the stick ({v}); close Explorer windows on it and try again")
+                    from . import stick_holders  # noqa: PLC0415 - an optional hint
+                    raise DiskError(f"another program is using the stick ({v}); close Explorer windows on it and try again."
+                                    + stick_holders.describe(stick_holders.holder_names(v)))
                 say("OK another program held the stick; took it offline to free it")
                 break
             _ioctl(k, h, FSCTL_DISMOUNT_VOLUME)
@@ -183,6 +301,9 @@ def wipe_mbr_fat32(disk, size, part_size, say=print):
         # raw writes inside a mounted volume: error 5, and error 1 on some USB bridges - 34 uploads through 1.2.0).
         _ioctl(k, d, IOCTL_DISK_DELETE_DRIVE_LAYOUT)
         _ioctl(k, d, IOCTL_DISK_UPDATE_PROPERTIES)
+        # Health test while nothing is mounted over the sectors: this is the last point before the stick is changed, so a
+        # counterfeit or failing stick is refused here. The erase that follows overwrites everything the probe wrote.
+        run_health(k, disk, d, size, probe_span or part_size, stick, say)
         zero = bytes(MiB)
         for off in (0, (size // MiB - 1) * MiB):  # both ends: MBR/GPT header and the GPT backup
             err = _write_at(k, d, off, zero)

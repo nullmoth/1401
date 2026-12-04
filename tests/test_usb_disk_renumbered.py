@@ -29,7 +29,7 @@ class Renumbered(unittest.TestCase):
             self.assertEqual(usbwriter.current_number(STICK), 3)
 
     def test_both_diskpart_fallbacks_look_the_stick_up_again(self):
-        src = inspect.getsource(usbwriter.write)
+        src = inspect.getsource(usbwriter._write_erased)
         self.assertEqual(src.count("n = current_number(disk)"), 2)
         self.assertEqual(src.count('_diskpart(diskpart_script({**disk, "Number": n}, letter))'), 2)
         self.assertNotIn("_diskpart(diskpart_script(disk, letter))", src)
@@ -53,5 +53,5 @@ class PowerShellTimeout(unittest.TestCase):
         self.assertIn("did not finish preparing", str(cm.exception))
 
     def test_the_format_fallback_accepts_a_timeout(self):
-        src = inspect.getsource(usbwriter.write)
+        src = inspect.getsource(usbwriter._write_erased)
         self.assertIn('"did not finish preparing" not in str(e)', src)

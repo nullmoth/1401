@@ -69,7 +69,7 @@ namespace A1401
         // build options of the engine that a user may choose (p1401 build --persistent-nvram-amd / --external-target)
         readonly CheckBox persistNvram = new CheckBox(), externalTarget = new CheckBox(), newIdentity = new CheckBox();
         string utbMapDir = "";
-        readonly Button refresh = new Button();
+        readonly Button refresh = new Button(), saveZip = new Button();
         readonly WebBrowser guide = new WebBrowser();
         readonly LinkLabel ocLink = new LinkLabel();
         readonly LinkLabel logLink = new LinkLabel(), coffeeLink = new LinkLabel(), creditsLink = new LinkLabel();
@@ -166,6 +166,8 @@ namespace A1401
             disks.BackColor = Theme.Panel; disks.ForeColor = Theme.Text; disks.Font = Theme.Picker;
             refresh.Text = Loc.T("Refresh"); refresh.Bounds = new Rectangle(534, 168, 110, 30); Theme.Style(refresh, false);
             refresh.Click += (s, e) => FillDisks();
+            saveZip.Text = Loc.T("Save EFI as zip"); saveZip.Bounds = new Rectangle(534, 204, 110, 30); Theme.Style(saveZip, false);
+            saveZip.Click += (s, e) => SaveEfiZip();
             osPick.DropDownStyle = ComboBoxStyle.DropDownList; osPick.Width = 300;
             osPick.BackColor = Theme.Panel; osPick.ForeColor = Theme.Text; osPick.Font = Theme.Picker;
             osPick.Items.AddRange(new object[] { Loc.T("macOS 15 Sequoia"), Loc.T("macOS 26 Tahoe") }); osPick.SelectedIndex = 0;
@@ -260,7 +262,7 @@ namespace A1401
                 if (busy || firmwareGuideFile == null || !File.Exists(firmwareGuideFile)) return;
                 prerequisiteReturnPage = page; showingPrerequisites = true; Go(3);
             };
-            body.Controls.AddRange(new Control[] { title, note, facts, bar, log, disks, refresh, osPick, expDrivers, persistNvram, externalTarget, newIdentity, utbPick, recoveryPick, storPrepare, storFinish, storUndo, guide, ocLink, logLink, coffeeLink, creditsLink, drvLink, appLink, doctorLink, firmwareLink, armApps, fullInstaller });
+            body.Controls.AddRange(new Control[] { title, note, facts, bar, log, disks, refresh, saveZip, osPick, expDrivers, persistNvram, externalTarget, newIdentity, utbPick, recoveryPick, storPrepare, storFinish, storUndo, guide, ocLink, logLink, coffeeLink, creditsLink, drvLink, appLink, doctorLink, firmwareLink, armApps, fullInstaller });
 
             Controls.Add(body); Controls.Add(nav); Controls.Add(foot); Controls.Add(head);
             // The stars drift: ten frames a second repaint the glass panels and the see-through text on them, never the
@@ -400,7 +402,8 @@ namespace A1401
                 int diskWidth = Math.Max(140, width - refreshWidth - 12);
                 disks.SetBounds(left, cursor, diskWidth, Math.Max(28, disks.Height));
                 refresh.SetBounds(left + diskWidth + 12, cursor - 2, refreshWidth, Math.Max(30, refresh.Height));
-                cursor = Math.Max(disks.Bottom, refresh.Bottom) + 12;
+                saveZip.SetBounds(left + diskWidth + 12, refresh.Bottom + 6, refreshWidth, Math.Max(30, saveZip.Height));
+                cursor = Math.Max(disks.Bottom, saveZip.Bottom) + 12;
             }
 
             if (armApps.Visible)
@@ -577,9 +580,26 @@ namespace A1401
             log.AppendText(s + Environment.NewLine);
         }
 
+        // Saves the built EFI folder as a zip instead of writing a stick (p1401.efi_export). UNVERIFIED: no .NET SDK here.
+        async void SaveEfiZip()
+        {
+            if (string.IsNullOrEmpty(efiDir) || !File.Exists(Path.Combine(efiDir, "EFI", "OC", "config.plist")))
+            {
+                MessageBox.Show(Loc.T("The EFI has not been built yet."), "1401");
+                return;
+            }
+            using (var dlg = new SaveFileDialog { Filter = "Zip (*.zip)|*.zip", FileName = "1401-EFI.zip" })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                string result = "";
+                int rc = await Engine.Run("p1401.efi_export " + Engine.Q(efiDir) + " " + Engine.Q(dlg.FileName), line => { if (line.StartsWith("EXPORT ")) result = line.Substring(7); });
+                MessageBox.Show(rc == 0 ? Loc.T("Saved the EFI folder as a zip.") : Loc.T("The zip was not saved.") + "\r\n" + result, "1401");
+            }
+        }
+
         void Show(params Control[] on)
         {
-            foreach (Control c in new Control[] { facts, bar, log, disks, refresh, osPick, expDrivers, persistNvram, externalTarget, newIdentity, utbPick, recoveryPick, storPrepare, storFinish, storUndo, guide, ocLink, logLink, armApps, fullInstaller }) c.Visible = on.Contains(c);
+            foreach (Control c in new Control[] { facts, bar, log, disks, refresh, saveZip, osPick, expDrivers, persistNvram, externalTarget, newIdentity, utbPick, recoveryPick, storPrepare, storFinish, storUndo, guide, ocLink, logLink, armApps, fullInstaller }) c.Visible = on.Contains(c);
             drvLink.Visible = logLink.Visible;
             appLink.Visible = logLink.Visible;
             coffeeLink.Visible = logLink.Visible;
@@ -659,8 +679,8 @@ namespace A1401
                         "1401 downloads macOS from Apple onto it and adds the startup files") + Loc.T(summary.Contains("NVIDIA") ? " and the NullMoth NVIDIA driver." : ".");
                     next.Text = Loc.T(written ? "Continue >" : "Erase and create");
                     // the ARM apps request is acted on after the NVIDIA driver is set up, so only a stick that carries it offers it
-                    if (summary.Contains("NVIDIA")) Show(disks, refresh, armApps, fullInstaller, recoveryPick, bar, log); else Show(disks, refresh, fullInstaller, recoveryPick, bar, log);
-                    armApps.Enabled = !written; fullInstaller.Enabled = !written; next.Enabled = true; FillDisks(); break;
+                    if (summary.Contains("NVIDIA")) Show(disks, refresh, saveZip, armApps, fullInstaller, recoveryPick, bar, log); else Show(disks, refresh, saveZip, fullInstaller, recoveryPick, bar, log);
+                    armApps.Enabled = !written; fullInstaller.Enabled = !written; next.Enabled = true; FillDisks(); ShowPrebuildReport(); ProbeApple(); break;
                 case 5:
                     note.Text = Loc.T("The macOS stick is ready.\r\n\r\n1. Restart and open your board's boot menu (the key is in your BIOS steps), then choose the stick.\r\n" +
                         "2. In the 1401 boot menu choose \"Install macOS\" and follow Apple's installer. The screen can stay still for up to two minutes while macOS is read from the stick: do not restart.\r\n" +
@@ -747,6 +767,62 @@ namespace A1401
             if (MessageBox.Show(this, "This is 1401 " + have + ". 1401 " + mustUpdate + " is out, and it fixes problems that stop older " +
                                 "versions. 1401 has to update before it builds or writes anything.\r\n\r\nUpdate now?",
                                 "1401 - Update needed", MessageBoxButtons.OKCancel) == DialogResult.OK) UpdateApp();
+        }
+
+        // Whether Apple's download is reachable from this network, asked when the stick step opens and before a stick is
+        // chosen (p1401/apple_reach.py holds the logic and the texts; this only shows its answer). A refused or cut
+        // recovery download offers Apple's full installer instead. Nothing here touches a stick.
+        // What will and will not work on this PC, said once in plain words before the macOS download starts. The list is made by
+        // p1401/prebuild_report.py from the saved scan (the same sentences the build notes use); this only prints it.
+        bool prebuildShown;
+        async void ShowPrebuildReport()
+        {
+            if (prebuildShown || written || scanDir == null) return;
+            var scan = Path.Combine(scanDir, "Report.json");
+            if (!File.Exists(scan)) return;
+            prebuildShown = true;
+            string json = null;
+            var keptReport = Engine.LastReport;
+            try { await Engine.Run("p1401.prebuild_report " + Engine.Q(scan) + " " + darwin, line => { if (line.StartsWith("PREBUILD ")) json = line.Substring(9); }); }
+            catch (Exception) { return; }
+            finally { Engine.LastReport = keptReport; }
+            if (json == null) return;
+            System.Collections.ArrayList rows;
+            try { rows = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<System.Collections.ArrayList>(json); }
+            catch (Exception) { return; }
+            Say(Loc.T("What will and will not work on this PC:"));
+            foreach (var o in rows)
+            {
+                var r = o as Dictionary<string, object>;
+                if (r == null) continue;
+                string tag = "" + r["outcome"] == "works" ? "OK" : "" + r["outcome"] == "needs-dongle" ? "NEEDS AN ADAPTER" : "" + r["outcome"] == "unsupported" ? "NOT SUPPORTED" : "NOT TESTED";
+                Say(tag + ": " + r["part"] + " - " + Loc.T("" + r["why"]) + (("" + r["fix"]).Length > 0 ? " " + Loc.T("" + r["fix"]) : ""));
+            }
+        }
+
+        string reachedFor;
+        async void ProbeApple()
+        {
+            if (written || reachedFor == darwin) return;
+            reachedFor = darwin;
+            string reach = null;
+            var keptReport = Engine.LastReport;   // the probe must not replace the saved report of the build before it
+            try { await Engine.Run("p1401.apple_reach " + darwin, line => { if (line.StartsWith("REACH ")) reach = line.Substring(6); }); }
+            catch (Exception) { return; }
+            finally { Engine.LastReport = keptReport; }
+            if (reach == null) return;
+            Dictionary<string, object> r;
+            try { r = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(reach); }
+            catch (Exception) { return; }
+            string state = "" + r["state"], text = "" + r["text"];
+            if (state == "ok") { Say(Loc.T(text)); return; }
+            Say(Loc.T(text));
+            if (r.ContainsKey("offer_full_installer") && r["offer_full_installer"] is bool offer && offer && fullInstaller.Visible && !fullInstaller.Checked)
+            {
+                var yes = MessageBox.Show(this, Loc.T(text) + "\r\n\r\n" + Loc.T("Use Apple's full installer for this stick? It needs a stick of 32 GB or more."),
+                    "1401", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (yes == DialogResult.Yes) fullInstaller.Checked = true;
+            }
         }
 
         async void OnNext()

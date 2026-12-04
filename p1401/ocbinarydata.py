@@ -77,13 +77,27 @@ def install(fetcher_cls, gathering_cls):
     fetcher_cls._1401_ocbinarydata = True
 
 
+def _absent_on_disk(config_path, drivers):
+    """True when an enabled HFS+ or APFS driver of OcBinaryData is listed but its file is not beside the config."""
+    folder = os.path.join(os.path.dirname(config_path), "Drivers")
+    if not os.path.isdir(folder):
+        return False   # no folder to judge by (the config is checked alone): nothing is claimed
+    return any(d.get("Enabled") and d.get("Path") in HFS + (APFS,) and not os.path.isfile(os.path.join(folder, d["Path"]))
+               for d in drivers)
+
+
 def apply(config_path, notices):
     """Point the config at the drivers this build actually has. Returns policy-change records."""
-    if not _state["missing"]:
-        return []
     with open(config_path, "rb") as fh:
         cfg = plistlib.load(fh)
     drivers = cfg.get("UEFI", {}).get("Drivers", [])
+    if not _state["missing"]:
+        # The download reported success but the files may still be absent (field reports on 3.1: 81 builds refused
+        # with HfsPlus.efi or apfs_aligned.efi missing from EFI/OC/Drivers while the flag was unset). The folder
+        # decides: a listed OcBinaryData driver that is not there is handled as a failed download.
+        if not _absent_on_disk(config_path, drivers):
+            return []
+        _state["missing"] = True
     if any(d.get("Enabled") and d.get("Path") == APFS for d in drivers):
         raise NeedsOcBinaryData(
             "This macOS needs Apple's APFS driver from OcBinaryData (apfs_aligned.efi), and this network blocks the "

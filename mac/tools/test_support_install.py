@@ -74,7 +74,10 @@ class Install(unittest.TestCase):
         for b in ['NVMTLDriver.bundle','NVIDIAShared.bundle','nvmtl']:
             p=self.payload/'Library/GPUBundles'/b;p.mkdir(parents=True);(p/'fixture').write_text('new-'+b)
         (self.payload/'Library/GPUBundles/nvmtl-allow.txt').write_text('new-allow')
-        codecs=self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/libnvencvt.dylib';codecs.parent.mkdir(parents=True)  # the package refuses to install without its video codecs
+        # the 3.2 installer installs only a plugin built as a release (its binary carries NVMTL_FLAVOR=release)
+        (self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS').mkdir(parents=True,exist_ok=True)
+        (self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver').write_bytes(b'fixture NVMTL_FLAVOR=release')
+        codecs=self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/libnvencvt.dylib';codecs.parent.mkdir(parents=True,exist_ok=True)  # the package refuses to install without its video codecs
         load=struct.pack('<6I',0x32,24,1,0x000f0500,0x000f0500,0)
         runtime=self.payload/'Library/GPUBundles/nvmtl/libvulkan_nouveau.dylib'
         runtime.write_bytes(struct.pack('<8I',0xfeedfacf,0x01000007,3,6,1,len(load),0,0)+load)

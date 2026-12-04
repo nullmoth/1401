@@ -66,6 +66,43 @@ class Choice(unittest.TestCase):
         self.assertEqual(names(community.chosen(report, TAHOE, False, engine_kexts={"VoodooI2C"})[0]),
                          ["LegionI2CArrowLake"])
 
+    def test_the_ite_keyboard_fix_uses_the_authors_renamed_repo_with_the_same_pinned_file(self):
+        row = next(r for r in community.DRIVERS if r["name"] == "LegionITEKbdFix")
+        self.assertEqual(row["repo"], "watchthelight-labs/WTLLegionITEKbdFix")
+        for url, size, sha in row["builds"].values():
+            self.assertIn("/WTLLegionITEKbdFix/releases/download/1.0.0/", url)
+            self.assertEqual((size, sha), (2147, "3624df9a1b5da807213761cbc5cb9b5b54398bd7c12adf2116f2a73911af8645"))
+
+    BE = {TAHOE: ("AirportItlwm-Tahoe-BE200", "macOS26-Tahoe", 18026183, "741171027ad07d03c5c745d93c9251ef129ffdb295d10de20285e9bd24b266f9"),
+          SEQUOIA: ("AirportItlwm-Sequoia-BE200", "macOS15-Sequoia", 18025467, "3951b1aba7d0b4c42ad24b80453165c9d40409920caf6b8737dd5ca7df5adb93")}
+
+    def test_intel_be200_gets_the_fix31_build_named_like_its_kext_only_with_the_opt_in(self):
+        report = machine(Network=["8086-272B"])
+        add, said = community.chosen(report, TAHOE, experimental=False)
+        self.assertEqual(add, [])
+        self.assertEqual(sum("NOT in this build" in x for x in said), 1, said)   # one notice, not one per sibling
+        for macos, (kext, word, size, sha) in self.BE.items():
+            add, said = community.chosen(report, macos, experimental=True)
+            self.assertEqual(names(add), [kext])     # the name is the kext folder inside the zip
+            url, got_size, got_sha = community.build_for(add[0], macos)
+            self.assertIn(word, url)
+            self.assertIn("FIX31-20261109", url)
+            self.assertEqual((got_size, got_sha), (size, sha))
+            self.assertEqual(len([x for x in said if "no build" in x]), 0, said)
+
+    def test_every_be_id_matches_and_the_ax_cards_do_not(self):
+        for dev in ("8086-272B", "8086-A840", "8086-7740", "8086-4D40"):
+            self.assertEqual(names(community.chosen(machine(Network=[dev]), TAHOE, True)[0]), ["AirportItlwm-Tahoe-BE200"], dev)
+        for dev in ("8086-2723", "8086-2725", "8086-51F0"):   # AX200, AX210, AX211: the engine's itlwm
+            self.assertEqual(community.chosen(machine(Network=[dev]), TAHOE, True)[0], [], dev)
+
+    def test_the_be_entries_turn_the_engines_intel_wifi_kext_and_each_other_off(self):
+        for d in (r for r in community.DRIVERS if r["name"].endswith("-BE200")):
+            self.assertIn("AirportItlwm", d["conflicts"])
+            self.assertIn("itlwm", d["conflicts"])
+            self.assertEqual(len([c for c in d["conflicts"] if c.endswith("-BE200")]), 1)
+            self.assertNotIn("requires", d)     # the author's README asks for no boot-arg or AMFIPass
+
     def test_the_lenovo_fix_needs_a_lenovo_board(self):
         report = machine()
         self.assertEqual(community.chosen(report, TAHOE, True)[0], [])

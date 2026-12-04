@@ -115,6 +115,32 @@ class Config(Base):
         with open(p, "rb") as fh:
             self.assertEqual(fh.read(), before)
 
+    def test_a_driver_missing_from_the_folder_is_handled_even_when_the_download_reported_success(self):
+        # field, 3.1: HfsPlus.efi absent from EFI/OC/Drivers with the flag unset -> the validator refused the build
+        p = self.config([driver("HfsPlus.efi"), driver("OpenRuntime.efi"), driver("OpenHfsPlus.efi")])
+        d = os.path.join(self.t.name, "Drivers")
+        os.makedirs(d)
+        for n in ("OpenRuntime.efi", "OpenHfsPlus.efi"):
+            open(os.path.join(d, n), "wb").close()
+        changes = ocbinarydata.apply(p, [])
+        self.assertEqual([c["before"] for c in changes], ["HfsPlus.efi"])
+        with open(p, "rb") as fh:
+            self.assertEqual([x["Path"] for x in plistlib.load(fh)["UEFI"]["Drivers"]], ["OpenRuntime.efi", "OpenHfsPlus.efi"])
+
+    def test_a_missing_apfs_driver_stops_with_the_network_message_even_with_the_flag_unset(self):
+        p = self.config([driver("apfs_aligned.efi")])
+        os.makedirs(os.path.join(self.t.name, "Drivers"))
+        with self.assertRaisesRegex(ocbinarydata.NeedsOcBinaryData, "VPN"):
+            ocbinarydata.apply(p, [])
+
+    def test_negative_control_drivers_that_are_on_disk_change_nothing(self):
+        p = self.config([driver("HfsPlus.efi"), driver("apfs_aligned.efi")])
+        d = os.path.join(self.t.name, "Drivers")
+        os.makedirs(d)
+        for n in ("HfsPlus.efi", "apfs_aligned.efi"):
+            open(os.path.join(d, n), "wb").close()
+        self.assertEqual(ocbinarydata.apply(p, []), [])
+
 
 if __name__ == "__main__":
     unittest.main()

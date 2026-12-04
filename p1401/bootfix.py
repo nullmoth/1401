@@ -306,6 +306,42 @@ OPTIONAL_KEXTS = {  # backtrace bundle id fragment -> kext file. All add feature
 _BT = re.compile(r"Kernel Extensions in backtrace:(.*?)(?:\n\s*\n|Kernel Extensions in|BSD process name|$)", re.S)
 
 
+def _fact(text, key):
+    # plain "key = value" and the ioreg shape of the real uploads:  | |   "nvrm-rebar" = "off"
+    m = re.search(r'(?m)^[\s|]*"?' + re.escape(key) + r'"?\s*[=:]\s*"?([A-Za-z0-9]+)', text)
+    return m.group(1).lower() if m else None
+
+
+def bar_advice(text):
+    """The one BIOS setting to change for a slow NVIDIA start (NVRM busy timeout), from the driver's own BAR facts when
+    the text carries them (nvrm-bar1-mb, nvrm-bar1-firmware-mb, nvrm-rebar, nvrm-above-4g). Field census: of 46 slow
+    starts, 26 still had a 256/64 MB window (8 with Above 4G Decoding off), 16 were resized but still slow, 3 had
+    Resizable BAR on."""
+    mb = _fact(text, "nvrm-bar1-mb")
+    mb = int(mb) if mb and mb.isdigit() else None
+    above, rebar = _fact(text, "nvrm-above-4g"), _fact(text, "nvrm-rebar")
+    tail = " The card then starts in about a second instead of up to 2 minutes."
+    if above in ("no", "off", "0", "false"):
+        return ("the NVIDIA card started slowly because Above 4G Decoding is OFF in the BIOS. Turn Above 4G Decoding on "
+                "first (CSM off); then turn Resizable BAR (Re-Size BAR Support) on." + tail)
+    if rebar == "on":
+        return ("the NVIDIA card started slowly although Resizable BAR is already on, so the memory window is not the "
+                "cause; send the logs from the Mac app (NullMoth).")
+    if mb is not None and mb < 512:
+        if rebar == "none":
+            return (f"the NVIDIA card's memory window is only {mb} MB and the BIOS does not offer Resizable BAR. Update "
+                    "the BIOS if a newer one lists Resizable BAR (Re-Size BAR Support); otherwise the first start "
+                    "stays slow (up to 2 minutes) and then works.")
+        return (f"the NVIDIA card's memory window is only {mb} MB. Above 4G Decoding is on; now turn on Resizable BAR "
+                "(Re-Size BAR Support) in the BIOS." + tail)
+    if mb is not None:
+        return (f"the driver widened the NVIDIA card's memory window to {mb} MB and the first start was still slow. "
+                "Turn on Resizable BAR (Re-Size BAR Support) in the BIOS for the full window; the slow start happens "
+                "once after a restart.")
+    return ("the NVIDIA card was still starting (small BAR1: up to 2 minutes). Enable Above 4G Decoding "
+            "and Resizable BAR in the BIOS and it starts in about a second; otherwise wait it out.")
+
+
 def after_handoff(texts, stopped_at=""):
     """Findings from panic files and the user's stopped-at line: kexts to switch off, boot-args to add, and reports."""
     out = {"disable": [], "args": [], "cfglock": False, "report": [], "i2c_off": False}
@@ -344,8 +380,14 @@ def after_handoff(texts, stopped_at=""):
     if any("AppleIntelCPUPowerManagement" in m.group(1) for m in _BT.finditer(joined)):
         out["cfglock"] = True
     if re.search(r"(?i)busy timeout.{0,24}NVRM", joined):
-        out["report"].append("the NVIDIA card was still starting (small BAR1: up to 2 minutes). Enable Above 4G Decoding "
-                             "and Resizable BAR in the BIOS and it starts in about a second; otherwise wait it out.")
+        out["report"].append(bar_advice(joined))
+    # Driver not up, told apart three ways: slow start (above), no Metal device, and the AppleKeyStore stop.
+    if re.search(r"(?i)no Metal device|Failed to create MetalDevice", joined):
+        out["report"].append("macOS started, but the desktop has no Metal device: the NVIDIA driver did not attach to the "
+                             "card. Send the logs from the Mac app (NullMoth); driver-kernel-log.txt in them shows why")
+    if re.search(r"(?i)AppleKeyStore.{0,40}(stop|timeout|wait)", joined):
+        out["report"].append("the start stopped at AppleKeyStore, a security service that is not the graphics driver; "
+                             "send the logs from the Mac app (NullMoth) so the cause can be told apart")
     if re.search(r"(?i)GIOScreenLockState|IOConsoleUsers|Window ?Manager", joined):
         out["report"].append("macOS started; the stop is at the login screen's graphics - send the logs from the Mac "
                              "app (NullMoth) if it stays black")
@@ -487,6 +529,21 @@ def selftest():
         step1 == ("ps2rst=0", True) and c["Kernel"]["Add"][0]["Enabled"] is False, (step1, c["Kernel"]["Add"][0]["Enabled"]))
     f = after_handoff([], "busy timeout 60s for 'NVRM'")
     arm("the user's own wording of the NVRM busy timeout is recognised", any("Resizable BAR" in r for r in f["report"]))
+    bt = "busy timeout[0], (60s): 'NVRM' (1e,1)\n"
+    off = after_handoff([], bt + "nvrm-bar1-mb = 256\nnvrm-above-4g = no\nnvrm-rebar = off\n")["report"][0]
+    arm("busy timeout, Above 4G off: names Above 4G first, then Resizable BAR", "Above 4G Decoding is OFF" in off and off.index("first") < off.index("Resizable BAR"), off)
+    small = after_handoff([], bt + "nvrm-bar1-mb = 256\nnvrm-above-4g = yes\nnvrm-rebar = off\n")["report"][0]
+    arm("busy timeout, 256 MB window, Above 4G on: only Resizable BAR is asked", "only 256 MB" in small and "Above 4G Decoding is on; now turn on Resizable BAR" in small, small)
+    none = after_handoff([], bt + "nvrm-bar1-mb = 64\nnvrm-above-4g = yes\nnvrm-rebar = none\n")["report"][0]
+    arm("busy timeout, firmware offers no Resizable BAR: says update the BIOS", "does not offer Resizable BAR" in none, none)
+    big = after_handoff([], bt + "nvrm-bar1-mb = 8192\nnvrm-bar1-firmware-mb = 256\nnvrm-above-4g = yes\nnvrm-rebar = off\n")["report"][0]
+    arm("busy timeout after the driver resized the window: turn Resizable BAR on for the full window", "widened" in big and "8192 MB" in big, big)
+    on = after_handoff([], bt + "nvrm-bar1-mb = 16384\nnvrm-above-4g = yes\nnvrm-rebar = on\n")["report"][0]
+    real = ('    | |   "nvrm-rebar-max-mb" = 8192\n    | |   "nvrm-rebar" = "off"\n    | |   "nvrm-above-4g" = "yes"\n'
+            '    | |   "nvrm-bar1-firmware-mb" = 64\n    | |   "nvrm-bar1-mb" = 8192\n')
+    rr = after_handoff([], bt + real)["report"][0]
+    arm("the real upload shape (ioreg lines, quoted values) is parsed: widened to 8192 MB, Resizable BAR off", "widened" in rr and "8192 MB" in rr, rr)
+    arm("busy timeout with Resizable BAR already on: the window is not blamed", "already on" in on, on)
     q0 = {"DevirtualiseMmio": False, "SetupVirtualMap": False, "RebuildAppleMemoryMap": True,
           "EnableWriteUnprotector": False, "SyncRuntimePermissions": True}
     ca = {"Booter": {"Quirks": dict(q0)}}; la = []

@@ -3,6 +3,25 @@
 Each release also bundles the NVIDIA driver and Mac app of the same version; see the
 [driver changelog](https://github.com/nullmoth/nvidia-macos-driver/blob/main/CHANGELOG.md).
 
+## 3.2
+1401 for Windows, the Mac app and the NVIDIA driver, all 3.2. For macOS 26 and earlier. The driver's changes are in its own changelog.
+- Making the stick: everything is downloaded to the PC first and the stick is erased last, the stick's capacity and writes are tested before anything is erased, and a stick that comes back under a new disk number is found again.
+- When Windows will not hand over the stick, the stop names the program that holds it, including programs running from the stick itself, and more diskpart error codes are explained.
+- The full macOS installer option keeps a health check across the whole copy and resumes a cut-off copy.
+- Apple's recovery download: 1401 asks early whether Apple's server can be reached and offers the full installer when it is refused or cut off. A download cut by the connection is retried once.
+- A build whose HFS+ or APFS driver is missing is judged by the folder, not only by the download, so it no longer stops when the driver is already there.
+- Legacy driver kits: wrong bytes from GitHub fall back to the site's copy, and the refusal says what arrived.
+- The EFI checker restores boot files from a verified OpenCore download that matches the OpenCore the EFI carries (found by hash).
+- A slow NVIDIA start names the exact BIOS setting to change (Above 4G Decoding, then Resizable BAR) from the driver's own BAR readings.
+- AMD kernel patches come from a pinned AMD_Vanilla commit, checked by SHA-256.
+- Before the build, a list of what will and will not work on this PC: emulated network adapters in VMware or Parallels, audio that is Intel Smart Sound or AMD ACP only, NVMe drives known to panic, NVIDIA cards older than Turing (with the community route for Kepler), and Navi 22, Navi 24 and RX 580 2048SP, which are no longer promised full acceleration.
+- USB: XhciPortLimit is off from macOS 11.3 on, and the USB-C map step has a note for USB4 and Thunderbolt.
+- Save the built EFI as a zip (#539), and an offline bundle that records a build and replays it on a PC with no internet (#677, #643).
+- Audio: a macOS 15 PC whose codec is not in AppleALC's table gets the NullMoth audio driver.
+- Laptops: AlpsHID for touchpads at the first I2C position, the brightness control on hybrid laptops, chassis and battery in the Windows scan, and LegionI2CArrowLake 1.2.0 and LegionITEKbdFix from their authors' renamed projects.
+- Intel BE200, BE201 and BE202 Wi-Fi 7 cards, opt-in, through Eric's AirportItlwm build for each macOS.
+- macOS start-up stops with no Metal device or an AppleKeyStore error get their own explanation.
+
 ## 3.1
 1401 for Windows, the Mac app and the NVIDIA driver, all 3.1. For macOS 26 and earlier. The driver's changes are in its own changelog: the lock-screen crash loop, offline installs, the boot guard, the Ryzen power profile.
 - Mac app: the window showed only drifting stars on a black background on some NVIDIA systems (#646); the page now draws in full.
