@@ -570,6 +570,17 @@ def apply(config_path, result, policy):
         quirks["DisableVariableWrite"] = True
         change("amd-zen4-variable-write", before, "DisableVariableWrite=True",
                f"{cpu.get('Processor Name') or 'Zen 4/5 Ryzen'}: the installer froze about 19 minutes in while writing NVRAM")
+    # Hawk Point (Ryzen 7040/8040 refresh, e.g. 8845HS) is missing from the upstream
+    # IOPCIIsHotplugPort codename list, so the patch stays disabled and the machine hangs at
+    # "PCI configuration" as soon as the discrete GPU driver is enabled or the MUX is switched
+    # to dGPU-direct. Upstream's own cpu_data.py already lists Hawk Point as a codename.
+    if "hawk point" in str(cpu.get("Codename") or "").lower():
+        for patch in cfg.get("Kernel", {}).get("Patch", []):
+            if "IOPCIIsHotplugPort" in (patch.get("Comment") or "") and patch.get("Enabled") is not True:
+                patch["Enabled"] = True
+                change("amd-hawk-point-hotplug", "IOPCIIsHotplugPort=False", "IOPCIIsHotplugPort=True",
+                       "Hawk Point: the machine hangs at PCI configuration without this patch")
+                break
     # AMD laptops with firmware devirtualised: boot.efi/the kernel took a type-14 fault at CR2 0xFF00004C on a Ryzen 9
     # 8945HX laptop (1401 #147). The address is inside the 0xFF000000 region the firmware maps; adding that
     # region to Booter > MmioWhitelist removed the panic (the log reads "MMIO devirt 0xFF000000 skip 1"). Only
