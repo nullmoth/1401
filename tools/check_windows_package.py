@@ -103,7 +103,11 @@ def main():
         result['test_failure_locations'] = [{'test_id': test.id(), 'kind': kind, 'frames': failure_frames(trace)}
                                             for kind, failures in [('failure', checks.failures), ('error', checks.errors)]
                                             for test, trace in failures]
-        if not checks.wasSuccessful() or checks.skipped:
+        # A skip fails the build, except these tests: each needs a file that exists only on a maintainer's machine (no
+        # public download), so it runs in the local suites and cannot run here. Anything else that skips still fails.
+        local_only = {'tests.test_opencore_history_fallback.HistoryFallback.'
+                      'test_the_version_comes_from_the_real_opencore_efi_matched_to_its_release_zip'}
+        if not checks.wasSuccessful() or any(test.id() not in local_only for test, _ in checks.skipped):
             raise RuntimeError('Packaged regression checks did not all pass.')
         from p1401 import usbwriter, nullmoth
         step = 'existing USB and NVIDIA policy checks'
