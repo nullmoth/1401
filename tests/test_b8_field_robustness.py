@@ -370,7 +370,9 @@ class DropsOffTheBus(unittest.TestCase):
             with patch.object(apple, "STICK_BACK", back):
                 out = apple._write_settled(Flaky(fh), path, 3, b"def", sleep=naps.append)
             out.close() if hasattr(out, "close") else None
-            self.assertEqual(open(path, "rb").read(), b"abcdef")
+            fh.close()   # Windows will not delete a folder that holds an open file
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), b"abcdef")
             self.assertGreaterEqual(sum(naps), 6)
 
     def test_a_stick_that_never_returns_stops_within_the_bound_and_names_the_stick(self):
