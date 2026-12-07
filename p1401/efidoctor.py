@@ -9,6 +9,9 @@ The same rules 1401 applies to its own builds, run against someone else's config
     driver's boot-args, the tested boot-args, SIP value and installer BAR setting are present
   - laptops: the NVIDIA GPU's PCI path keeps acpi-wake-type = 1 (nullmoth.laptop_gpu_awake)
   - a failed boot's own log: bootfix.py
+  - NullMoth's own drivers for this PC (with Report.json): the experimental GPU drivers for its card (own_gpu.py) and
+    the other experimental drivers that fit (own_experimental.py), placed switched off exactly as in a 1401 build.
+    --macos <Darwin major or macOS version> says which macOS the EFI is for (GPU drivers built for Tahoe skip 15).
 --fix writes the corrections to config.plist after keeping config.plist.1401-backup-<time>; without it nothing is
 written. Prints one line per finding and a JSON summary on the last line.
 """
@@ -20,7 +23,7 @@ import sys
 import time
 from types import SimpleNamespace
 
-from . import bootfix, identity_ready, nullmoth, validate
+from . import bootfix, identity_ready, mirror, nullmoth, own_experimental, own_gpu, validate
 
 SMC_PLUGINS = {"SMCProcessor.kext", "SMCSuperIO.kext", "SMCBatteryManager.kext", "SMCLightSensor.kext", "SMCDellSensors.kext",
                "SMCRadeonGPU.kext", "SMCAMDProcessor.kext"}
@@ -78,7 +81,7 @@ def smbios_problems(cfg):
     return []
 
 
-def check(root, report=None, boot_logs=(), fix=False, stopped_at=""):
+def check(root, report=None, boot_logs=(), fix=False, stopped_at="", macos=None):
     cfg_path = find_oc(root)
     if not cfg_path:
         return {"ok": False, "problems": ["no EFI/OC/config.plist under " + root], "would_fix": [], "written": None}
@@ -131,6 +134,17 @@ def check(root, report=None, boot_logs=(), fix=False, stopped_at=""):
     if order:
         reorder(target)
         fixes += ["kext-order: " + o for o in order]
+    # NullMoth's own drivers for this PC: named here, placed (switched off, from the pinned mirror package) after the write
+    kdir = os.path.join(os.path.dirname(cfg_path), "Kexts")
+    nvidia = bool(hw and nullmoth.cards(hw))
+    ours = []
+    if hw:
+        ours = [("own_gpu", n, own_gpu.DRIVERS[n][2]) for n in own_gpu.wanted(hw, kdir, macos)]
+        ours += [("own_experimental", n, "experimental driver") for n in own_experimental.wanted(kdir, nvidia)
+                 if not os.path.exists(os.path.join(kdir, n + ".kext"))]
+        listed = {str(k.get("BundlePath", "")).split("/")[-1] for k in (cfg.get("Kernel") or {}).get("Add") or []}
+        ours = [o for o in ours if o[1] + ".kext" not in listed]
+        fixes += [f"nullmoth-driver: (none) -> {n}.kext, switched off ({what}; turn it on in the 1401 Mac app)" for _, n, what in ours]
     written = None
     if fix and fixes:
         backup = cfg_path + ".1401-backup-" + time.strftime("%Y%m%d-%H%M%S")
@@ -140,7 +154,16 @@ def check(root, report=None, boot_logs=(), fix=False, stopped_at=""):
             plistlib.dump(cfg, fh)
         os.replace(tmp, cfg_path)
         written = {"config": cfg_path, "backup": backup}
+        placed_notes = []
+        if any(o[0] == "own_gpu" for o in ours):
+            own_gpu.place(efi_parent, placed_notes, hw, fetch=mirror.fetch, macos=macos)
+        if any(o[0] == "own_experimental" for o in ours):
+            own_experimental.place(efi_parent, placed_notes, nvidia=nvidia, fetch=mirror.fetch)
+        notes += placed_notes
         problems = [x for x in problems if x.startswith("the config carries")]
+        # a driver that could not be fetched is said, never passed over as fixed
+        problems += [f"{n}.kext could not be added ({'; '.join(placed_notes) or 'no reason given'})"
+                     for _, n, _ in ours if not os.path.isdir(os.path.join(kdir, n + ".kext"))]
         try:
             problems += validate.invariants(efi_parent)   # what is still wrong in the file as written
         except Exception as error:
@@ -161,8 +184,9 @@ def main(argv=None):
     ap.add_argument("--boot-log", action="append", default=[])
     ap.add_argument("--fix", action="store_true")
     ap.add_argument("--stopped-at", default="")
+    ap.add_argument("--macos", default=None)
     a = ap.parse_args(argv)
-    out = check(a.root, a.report, a.boot_log, a.fix, a.stopped_at[:500])
+    out = check(a.root, a.report, a.boot_log, a.fix, a.stopped_at[:500], a.macos)
     for f in out["problems"]:
         print("  problem: " + f)
     for f in out.get("fixed") or out.get("would_fix") or []:

@@ -30,7 +30,10 @@ def block_of(setup):
 
 
 def run(block, reports, collect):
-    script = ("n=0; collection_errors=0; note() { echo \"NOTE $*\"; }\nCOLLECT=%s\n" % collect
+    # the block copies through copy_plain (the link-safe copy of the setup script): the real one, cut from the script
+    whole = (ROOT / "Resources/nullmoth-setup.sh").read_text()
+    copy_plain = whole[whole.index("copy_plain() {"):whole.index("collect_recent_logs() {")]
+    script = ("n=0; collection_errors=0; note() { echo \"NOTE $*\"; }\nCOLLECT=%s\n" % collect + copy_plain
               + block.replace("/Library/Logs/DiagnosticReports", str(reports))
               + 'echo "n=$n errors=$collection_errors"\n')
     return subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=30)

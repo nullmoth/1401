@@ -13,6 +13,8 @@ RUN=(); [ "$(uname -m)" = arm64 ] && RUN=(arch -x86_64)
 "${RUN[@]}" "$T/efi_rules_test" ../p1401/efi_rules.json tests/efi_rules/vectors.json || { echo "STOP: the Mac EFI checker disagrees with 1401's"; exit 1; }
 xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" Sources/TitleBar.swift tests/title_bar/main.swift -o "$T/title_bar_test"
 "${RUN[@]}" "$T/title_bar_test" || { echo "STOP: the window cannot be dragged by its title bar"; exit 1; }
+xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" -framework WebKit Sources/WebLock.swift tests/weblock/main.swift -o "$T/weblock_test"
+"${RUN[@]}" "$T/weblock_test" || { echo "STOP: the app's web views would let a page from elsewhere reach the root bridge"; exit 1; }
 xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" Sources/Mirror.swift tests/mirror/main.swift -o "$T/mirror_test"
 "${RUN[@]}" "$T/mirror_test" || { echo "STOP: the download mirror maps an address it must refuse"; exit 1; }
 xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" Sources/OSGate.swift tests/os_gate/main.swift -o "$T/os_gate_test"
@@ -100,8 +102,8 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>CFBundleName</key><string>1401</string>
 <key>CFBundleDisplayName</key><string>1401</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.2</string>
-<key>CFBundleVersion</key><string>151</string>
+<key>CFBundleShortVersionString</key><string>3.3</string>
+<key>CFBundleVersion</key><string>153</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHumanReadableCopyright</key><string>© 2026 NullMoth Systems</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -124,7 +126,7 @@ HASHES=$(mktemp -d)/BundleHashes.swift
   echo '    ]'; echo '}'
 } > "$HASHES"
 xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos15.0 -sdk "$SDK" -framework WebKit -framework Metal -framework IOKit \
-  Sources/main.swift Sources/RyzenPower.swift Sources/PackagePin.swift Sources/Experimental.swift Sources/GPUBoost.swift Sources/ConfigChoice.swift Sources/TesterLane.swift Sources/ArmApps.swift Sources/ReachedDesktop.swift Sources/profile.swift Sources/redaction.swift Sources/actions.swift Sources/diagnostics.swift Sources/HardwareMap.swift Sources/HardwareMapWorker.swift Sources/NativePeripheralFacts.swift Sources/SavedReports.swift Sources/ReportQueue.swift Sources/Privileged.swift Sources/ReleaseSignature.swift Sources/UpdateChannel.swift Sources/Mirror.swift Sources/EfiRules.swift Sources/EfiCheck.swift Sources/TitleBar.swift Sources/OSGate.swift Sources/DriverSettings.swift Sources/GpuFacts.swift Sources/SettingsPanel.swift Sources/GameMode.swift Sources/GameModeUI.swift "$HASHES" -o "$APP/Contents/MacOS/1401"
+  Sources/main.swift Sources/WebLock.swift Sources/RyzenPower.swift Sources/PackagePin.swift Sources/Experimental.swift Sources/GPUBoost.swift Sources/ConfigChoice.swift Sources/TesterLane.swift Sources/ArmApps.swift Sources/ReachedDesktop.swift Sources/profile.swift Sources/redaction.swift Sources/actions.swift Sources/diagnostics.swift Sources/HardwareMap.swift Sources/HardwareMapWorker.swift Sources/NativePeripheralFacts.swift Sources/SavedReports.swift Sources/ReportQueue.swift Sources/Privileged.swift Sources/ReleaseSignature.swift Sources/UpdateChannel.swift Sources/Mirror.swift Sources/EfiRules.swift Sources/EfiCheck.swift Sources/TitleBar.swift Sources/OSGate.swift Sources/DriverSettings.swift Sources/GpuFacts.swift Sources/SettingsPanel.swift Sources/GameMode.swift Sources/GameModeUI.swift "$HASHES" -o "$APP/Contents/MacOS/1401"
 # --options runtime,library: library validation, so only code signed by the
 # same identity loads into the bundle. Was a bare ad-hoc signature, which let
 # any dropped-in library load into the process that asks for the password.

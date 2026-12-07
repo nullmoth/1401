@@ -33,9 +33,9 @@ SIP_DRIVER = bytes.fromhex("430A0000")
 BOOT_ARGS = ("nvfb=1", "nvaccel=1", "nvfbheads=4", "-nvkmsnosmooth", "amfi_get_out_of_my_way=0x1", "amfi=0x80",
              "ipc_control_port_options=0")
 # Package published with the driver; the stick carries it so the Mac companion can install it offline.
-PACKAGE = {"name": "nullmoth-nvidia-3.2.tar.gz",
-           "url": "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.2/nullmoth-nvidia-3.2.tar.gz",
-           "sha256": "62c9a9ea9af8c418a1a923becde411f7962b151c742ad64253e37f46607fa26f"}
+PACKAGE = {"name": "nullmoth-nvidia-3.3.tar.gz",
+           "url": "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.3/nullmoth-nvidia-3.3.tar.gz",
+           "sha256": "f974ad6260532405b7e941e1f291ff84fe2d55914edfddaf60c825b6a3221bca"}
 
 # NVIDIA's own Linux driver package. The GPU firmware the driver needs is inside it, and the NullMoth package no longer
 # carries that firmware (NVIDIA's licence): the Mac installer (package/fw_fetch.sh) reads it from this file. The stick
@@ -339,12 +339,15 @@ def system_profile(report):
 
 
 RELEASE_API = "https://api.github.com/repos/nullmoth/nvidia-macos-driver/releases/latest"
-_PKG_RE = re.compile(r"^nullmoth-nvidia-(\d+\.\d+\.\d+)\.tar\.gz$")
-_MAC_RE = re.compile(r"^1401-Mac-(\d+\.\d+\.\d+)\.zip$")
+# Two or three parts: the driver and Mac app are named 3.2, 3.3 since 2.4, and a three-part-only pattern found no driver
+# in any of those releases ("the latest release has no driver package"), so Update driver failed on every one.
+_PKG_RE = re.compile(r"^nullmoth-nvidia-(\d+\.\d+(?:\.\d+)?)\.tar\.gz$")
+_MAC_RE = re.compile(r"^1401-Mac-(\d+\.\d+(?:\.\d+)?)\.zip$")
 
 
 def _vkey(v):
-    return tuple(int(x) for x in v.split("."))
+    k = tuple(int(x) for x in v.split("."))
+    return k + (0,) * (3 - len(k)) if len(k) < 3 else k
 
 
 def latest_release(get_json, get_text):
@@ -373,25 +376,30 @@ def latest_release(get_json, get_text):
     return out
 
 
-def _signed(path, name, sig_url, fetch, key):
+def _signed(path, name, sig_url, fetch, key, product, version):
     """Raises unless `path` carries a valid NullMoth release signature (release_sig.py). A SHA-256 from the release's own
     SHA256SUMS.txt proves only that the release agrees with itself; these files run as root on a Mac (the driver
     package) or as administrator here (the 1401 app), so whoever could replace a release's files must not be able to
     replace what 1401 installs."""
+    # The bound signature (.bsig, beside the .sig) names the product and version: the version the release page claims
+    # is believed only when the release key signed it for these exact bytes (the Mac app's verifyBound, same format).
     from . import release_sig  # noqa: PLC0415
-    if not sig_url:
+    if not sig_url or not sig_url.endswith(".sig"):
         raise RuntimeError(f"{name} is not signed by NullMoth (the release has no {name}.sig) - nothing was changed")
-    fetch(sig_url, path + ".sig")
+    bsig_url = sig_url[:-len(".sig")] + ".bsig"
     try:
-        with open(path + ".sig", encoding="ascii", errors="replace") as fh:
+        fetch(bsig_url, path + ".bsig")
+        with open(path + ".bsig", encoding="ascii", errors="replace") as fh:
             sig = fh.read(4096)
+    except Exception as e:  # noqa: BLE001 - no bound signature is a refusal, said plainly
+        raise RuntimeError(f"{name} has no bound NullMoth signature ({name}.bsig: {type(e).__name__}) - nothing was changed") from e
     finally:
         try:
-            os.remove(path + ".sig")
+            os.remove(path + ".bsig")
         except OSError:
             pass
-    if not release_sig.verify_file(path, sig, key or release_sig.PUBLIC_KEY):
-        raise RuntimeError(f"{name}'s signature is not NullMoth's - nothing was changed")
+    if not release_sig.verify_bound_file(path, product, version, sig, key or release_sig.PUBLIC_KEY):
+        raise RuntimeError(f"{name}'s signature is not NullMoth's for {product} {version} - nothing was changed")
 
 
 def update(dirs, rel, fetch, sigkey=None):
@@ -414,6 +422,10 @@ def update(dirs, rel, fetch, sigkey=None):
         if not item:
             continue
         name, url, want = item
+        m = rx.match(name)
+        if not m:
+            raise RuntimeError(f"{name} is not a {key} package name - nothing was replaced")
+        product, version = {"driver": "nullmoth-nvidia", "mac": "1401-mac"}[key], m.group(1)
         os.makedirs(dirs[0], exist_ok=True)
         src = os.path.join(dirs[0], name)
         sig_url = (rel.get("sigs") or {}).get(name + ".sig")
@@ -423,14 +435,14 @@ def update(dirs, rel, fetch, sigkey=None):
                 os.remove(src + ".part")
                 raise RuntimeError(f"{name} does not match the SHA-256 published with it - nothing was replaced")
             try:
-                _signed(src + ".part", name, sig_url, fetch, sigkey)
+                _signed(src + ".part", name, sig_url, fetch, sigkey, product, version)
             except RuntimeError:
                 os.remove(src + ".part")
                 raise
             os.replace(src + ".part", src)
             lines.append(f"downloaded {name}")
         else:
-            _signed(src, name, sig_url, fetch, sigkey)
+            _signed(src, name, sig_url, fetch, sigkey, product, version)
         for d in dirs:
             os.makedirs(d, exist_ok=True)
             dst = os.path.join(d, name)
@@ -497,7 +509,7 @@ def app_update(current, work, rel, fetch, sigkey=None):
         os.remove(z + ".part")
         raise RuntimeError(f"{name} does not match the SHA-256 published with it - nothing was changed")
     try:
-        _signed(z + ".part", name, sig_url, fetch, sigkey)
+        _signed(z + ".part", name, sig_url, fetch, sigkey, "1401-windows", version)
     except RuntimeError:
         os.remove(z + ".part")
         raise
@@ -588,9 +600,14 @@ def selftest():
     seed = hashlib.sha256(b"1401 selftest key, never a release key").digest()
     tkey = release_sig.sign(b"", seed)[1]
     tsig = lambda b: base64.b64encode(release_sig.sign(b, seed)[0])  # noqa: E731
+    # the bound signature (.bsig) the updater requires: the product, version and SHA-256 signed together
+    tbsig = lambda b, prod, ver: base64.b64encode(release_sig.sign(  # noqa: E731
+        release_sig.bound_message(prod, ver, hashlib.sha256(b).hexdigest()), seed)[0])
     blob = {"https://x/nullmoth-nvidia-1.0.7.tar.gz": b"driver 1.0.7", "https://x/1401-Mac-1.0.10.zip": b"mac 1.0.10"}
     hx = {k.rsplit("/", 1)[1]: hashlib.sha256(v).hexdigest() for k, v in blob.items()}
     blob.update({k + ".sig": tsig(v) for k, v in list(blob.items())})
+    blob["https://x/nullmoth-nvidia-1.0.7.tar.gz.bsig"] = tbsig(b"driver 1.0.7", "nullmoth-nvidia", "1.0.7")
+    blob["https://x/1401-Mac-1.0.10.zip.bsig"] = tbsig(b"mac 1.0.10", "1401-mac", "1.0.10")
     sums = "".join(f"{h}  {n}\n" for n, h in hx.items())
     api = {"assets": [{"name": n, "browser_download_url": "https://x/" + n} for n in hx] +
            [{"name": n + ".sig", "browser_download_url": "https://x/" + n + ".sig"} for n in hx] +
@@ -601,13 +618,19 @@ def selftest():
         rel["driver"][0] == "nullmoth-nvidia-1.0.7.tar.gz" and rel["mac"][0] == "1401-Mac-1.0.10.zip"
         and rel["driver"][2] == hx["nullmoth-nvidia-1.0.7.tar.gz"], (rel["driver"][0], rel["mac"] and rel["mac"][0]))
     arm("a package missing from SHA256SUMS.txt is never picked", "9.9.9" not in rel["driver"][0], rel["driver"][0])
+    two = {"assets": [{"name": n, "browser_download_url": "https://x/" + n} for n in
+                      ("nullmoth-nvidia-3.3.tar.gz", "nullmoth-nvidia-3.2.5.tar.gz", "1401-Mac-3.3.zip", "SHA256SUMS.txt")]}
+    two_sums = "".join(f"{'a' * 64}  {n}\n" for n in ("nullmoth-nvidia-3.3.tar.gz", "nullmoth-nvidia-3.2.5.tar.gz", "1401-Mac-3.3.zip"))
+    r2 = latest_release(lambda u: two, lambda u: two_sums)
+    arm("a release named with two parts (3.3) is found and is newer than 3.2.5",
+        r2["driver"][0] == "nullmoth-nvidia-3.3.tar.gz" and r2["mac"][0] == "1401-Mac-3.3.zip", (r2["driver"][0], r2["mac"]))
     app, stick = tempfile.mkdtemp(prefix="1401-selftest-"), tempfile.mkdtemp(prefix="1401-selftest-")
     for d in (app, stick):
         open(os.path.join(d, "nullmoth-nvidia-1.0.6.tar.gz"), "wb").write(b"old")
         open(os.path.join(d, "1401-Mac-1.0.9.zip"), "wb").write(b"old")
     got = []
     lines = update([app, stick], rel, lambda u, p: (got.append(u), open(p, "wb").write(blob[u])), sigkey=tkey)
-    got = [u for u in got if not u.endswith(".sig")]
+    got = [u for u in got if not u.endswith((".sig", ".bsig"))]
     arm("Update driver downloads each file once, puts both in the app folder and on the stick, removes the old copies",
         len(got) == 2 and sorted(os.listdir(app)) == sorted(os.listdir(stick)) == ["1401-Mac-1.0.10.zip", "nullmoth-nvidia-1.0.7.tar.gz"],
         (len(got), sorted(os.listdir(stick))))
@@ -655,7 +678,8 @@ def selftest():
     arm("startup check: 1.1.0 is outdated against 1.14.2, 1.14.2 and 1.15.0 are not",
         outdated("1.1.0", "1.14.2") and outdated("1.13.0", "1.14.2") and not outdated("1.14.2", "1.14.2")
         and not outdated("1.15.0", "1.14.2"), "1.1.0 / 1.13.0 vs 1.14.2")
-    wfetch = lambda u, p, b=good: open(p, "wb").write(tsig(b) if u.endswith(".sig") else b)  # noqa: E731
+    wsig = lambda u, b: tbsig(b, "1401-windows", "1.14.0") if u.endswith(".bsig") else tsig(b) if u.endswith(".sig") else b  # noqa: E731
+    wfetch = lambda u, p, b=good: open(p, "wb").write(wsig(u, b))  # noqa: E731
     got = app_update("1.13.0", os.path.join(wt, "b"), wrel, wfetch, sigkey=tkey)
     arm("a newer, verified app unpacks to a folder holding 1401.exe", got and os.path.isfile(os.path.join(got, "1401.exe")), got)
     for label, blob in (("a tampered download", b"tampered"), ("a zip with a ../ entry",
@@ -663,14 +687,14 @@ def selftest():
         r2 = (wrel[0], wrel[1], wrel[2], hashlib.sha256(blob).hexdigest(), wrel[4]) if blob != b"tampered" else wrel
         try:
             app_update("1.13.0", os.path.join(wt, "c"), r2,
-                       lambda u, p, b=blob: open(p, "wb").write(tsig(b) if u.endswith(".sig") else b), sigkey=tkey)
+                       lambda u, p, b=blob: open(p, "wb").write(wsig(u, b)), sigkey=tkey)
             ok_ = False
         except RuntimeError:
             ok_ = True
         arm(f"{label} is refused", ok_ and not os.path.exists(os.path.join(wt, "evil.txt")), label)
     for label, r4, f4 in (("an unsigned Windows app", wrel[:4] + (None,), lambda u, p: open(p, "wb").write(good)),
                           ("a Windows app whose signature is for other bytes", wrel,
-                           lambda u, p: open(p, "wb").write(tsig(b"other") if u.endswith(".sig") else good))):
+                           lambda u, p: open(p, "wb").write(wsig(u, b"other") if u.endswith("sig") else good))):
         try:
             app_update("1.13.0", os.path.join(wt, "d"), r4, f4, sigkey=tkey)
             ok_ = False

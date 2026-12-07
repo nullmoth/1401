@@ -28,6 +28,7 @@ CONTROL = {
 }
 # name -> why it has no control in the app. Each is off unless set; none is needed for a machine to work.
 TESTER_ONLY = {
+    "nmxintelxe": "gives Meteor Lake / Arrow Lake to the NMX xe driver instead of i915 (NMX docs/XE-MTL-LNL.md); offline-tested only, a tester switches it until a machine has run it",
     "nmkblforce": "forces nmkbl on a keyboard the kext does not recognise; a diagnostic for testers",
     "nmhybridp2p": "zero-copy scan-out of a frame straight from the NVIDIA GPU's BAR1 (1 = only on a known-good host bridge, 2 = forced); the allowlist is empty and it has never run, so a tester switch",
     "nmhybridext": "lights a plugged Type-C monitor with colour bars on a second pipe (versions 12 and 13): a bring-up test for the hybrid panel driver's external heads, not a display feature yet, so testers only",

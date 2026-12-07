@@ -122,7 +122,7 @@
   "b00t0x/WhateverXe": {
    "license": "BSD-3-Clause",
    "class": "permissive",
-   "evidence": "LICENSE in the repo; the Mac app fetches release 0.8.0 from its author, pinned by sha256 (nullmoth-setup.sh)"
+   "evidence": "LICENSE in the repo; the Mac app fetches release 0.8.7 from its author, pinned by sha256 (nullmoth-setup.sh)"
   },
   "Baio1977/RealtekCardReader": {
    "license": "BSD-3-Clause",

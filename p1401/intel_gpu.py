@@ -14,8 +14,9 @@ work, with no acceleration. Two groups follow from that:
 Every ID not listed here (Gen 9 to Gen 11, Atom-class and anything unknown) returns None and the build says nothing new
 about it, so the notice for a GPU macOS or WhateverGreen already drives cannot change.
 
-Device IDs are from the Linux i915/xe pci id tables (include/drm/intel/pciids.h). This module only classifies and
-explains; it changes no config, adds no kext and sets no boot argument.
+Device IDs are from the Linux i915/xe pci id tables (include/drm/intel/pciids.h). This module classifies and explains;
+it changes no config and sets no boot argument. pin_build_kexts() only fixes WHICH bytes the engine fetches for the
+WhateverXe kext and its AMFIPass build, which the engine selects on its own for these IDs.
 """
 
 WHATEVERXE = "whateverxe"   # no Apple driver; basic display at install, opt-in WhateverXe from the Mac app afterwards
@@ -23,7 +24,9 @@ NO_DRIVER = "none"          # no Apple driver and no driver 1401 can offer yet; 
 
 INTEL_VENDOR = "8086"
 
-# The IDs WhateverXe 0.8.0 selects a backend for (its docs/device-selection.md). Same order as App.xeIds.
+# The IDs WhateverXe 0.8.7 selects a backend for (its docs/device-selection.md; the same 60 as WhateverXe Graphics
+# v0.4.6 tools/policy.json device_ids). Same order as App.xeIds. Rocket Lake (4C8x/4C9x) is not one: its author
+# lists it as needing further display work.
 WHATEVERXE_IDS = (
     "9A40", "9A49", "9A59", "9A60", "9A68", "9A70", "9A78", "9AC0", "9AC9", "9AD9", "9AF8", "46D0", "46D1", "46D2",
     "46D3", "46D4", "4626", "4628", "462A", "46A0", "46A1", "46A2", "46A3", "46A6", "46A8", "46AA", "46B0", "46B1",
@@ -79,7 +82,8 @@ _BASIC = ("macOS installs and runs on the screen the firmware sets up (basic dis
 _NOTE = {
     WHATEVERXE: ("Graphics: {name} ({family}) has no Apple driver. " + _BASIC + ". After macOS is installed, the 1401 "
                  "Mac app offers Intel Xe graphics through b00t0x's WhateverXe as an opt-in test, for macOS 15.8 or "
-                 "26.7 and later. It is off unless you turn it on."),
+                 "26.7 and later (not macOS 27, which its author does not support yet). It is a community "
+                 "driver NullMoth has not tested, and it is off unless you turn it on."),
     NO_DRIVER: ("Graphics: {name} ({family}) has no Apple driver, and no driver 1401 can offer for it yet. " + _BASIC
                 + "."),
 }
@@ -95,6 +99,43 @@ def note(name, gpu, nvidia=False):
     family, path = c
     text = _NOTE[path].format(name=name, family=family)
     return text + _WITH_NVIDIA if (nvidia and path == WHATEVERXE) else text
+
+
+# The engine (upstream kext_maestro.select_required_kexts) itself adds WhateverXe and the modified AMFIPass to the EFI
+# for every iGPU in WHATEVERXE_IDS (tools/machine_replay.py shows both checked for the corpus' Xe PCs). Unpinned, it
+# took the author's newest GitHub release and the AMFIPass build from the moving branch refs/heads/main with no SHA-256.
+# These are the same bytes the Mac app's setup pins (mac/Resources/nullmoth-setup.sh), so the EFI and the graphics
+# package the Mac app installs are always the released pair; tests/test_intel_gpu.py keeps the two files equal.
+BUILD_KEXT = {
+    "version": "0.8.7",
+    "url": "https://github.com/b00t0x/WhateverXe/releases/download/0.8.7/WhateverXe-0.8.7-RELEASE.zip",
+    "sha256": "0d4de812b16fd5cce661383a40db1c064d31fcd612858a04536bd29d9d3773b9",   # = the author's SHA256SUMS
+    "size": 2220611,
+}
+# The modified AMFIPass at the WhateverXe-Graphics v0.4.6 commit: byte-identical to the file pinned since v0.4.1, and it
+# carries the signing key AMFIAnchorInjector trusts (the injector's SPKI and SKID are both inside its binary).
+BUILD_AMFIPASS = {
+    "url": ("https://github.com/b00t0x/WhateverXe-Graphics/raw/85767abfcebaa200b4fee22a1a198d08c9bdb1b0/extras/"
+            "AMFIPass-v1.4.1-Mod-RELEASE.zip"),
+    "sha256": "71f41de42e355d2a83e6f093ef34a5b24d0a9c9a9085830b2317f1b874f56250",
+    "size": 185766,
+}
+
+
+def pin_build_kexts():
+    """Pin the engine's WhateverXe and its AMFIPass build to BUILD_KEXT / BUILD_AMFIPASS. Idempotent. Changes which
+    bytes are fetched, never whether WhateverXe is selected. Importable only after the engine is on sys.path; must run
+    before the engine copies its kext list (the same point amd_rdna4.register() runs)."""
+    from Scripts.datasets import kext_data  # noqa: PLC0415
+
+    i = kext_data.kext_index_by_name.get("WhateverXe")
+    if i is not None:
+        kext_data.kexts[i].download_info = {"url": BUILD_KEXT["url"], "sha256": BUILD_KEXT["sha256"]}
+    # mutated in place: gathering_files reads it through kext_maestro's own reference to the module
+    info = kext_data.AMFIPassModDownloadInfo
+    info.clear()
+    info.update({"id": "amfipass-mod-" + BUILD_AMFIPASS["sha256"][:12], "url": BUILD_AMFIPASS["url"],
+                 "sha256": BUILD_AMFIPASS["sha256"]})
 
 
 def notes(report, nvidia=False):

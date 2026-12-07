@@ -97,6 +97,26 @@ def verify(data, signature, public_key=PUBLIC_KEY):
     return _verify(lambda h: h.update(data), signature, public_key)
 
 
+def bound_message(product, version, sha256_hex):
+    """What the release key signs in a .bsig (the Mac app's ReleaseSignature.boundMessage, byte for byte): the product,
+    the version, and the hash of the bytes. A signature over the bytes alone let an old signed release be served as the
+    newest one (its version is only what the download page claims), or one signed product stand in for another."""
+    return f"nullmoth-release-v1\n{product}\n{version}\n{sha256_hex}\n".encode()
+
+
+def verify_bound_file(path, product, version, signature, public_key=PUBLIC_KEY):
+    """True only when `signature` signs bound_message(product, version, the file's SHA-256)."""
+    import hashlib  # noqa: PLC0415
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for b in iter(lambda: fh.read(1 << 20), b""):
+                h.update(b)
+    except OSError:
+        return False
+    return verify(bound_message(product, version, h.hexdigest()), signature, public_key)
+
+
 def verify_file(path, signature, public_key=PUBLIC_KEY):
     """verify() over a file's bytes, read in 1 MB pieces (a release zip is a few hundred MB)."""
     def feed(h):

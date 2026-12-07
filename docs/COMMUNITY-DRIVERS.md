@@ -9,7 +9,7 @@ written from a clone of each project at the commit shown, not from its README al
 
 | Kind | Projects | How |
 |---|---|---|
-| Downloaded from the author, pinned by URL, size and SHA-256 | WhateverXe 0.8.0 and WhateverXe Graphics v0.4.1 (Intel Xe-LP, Mac app opt-in); IntelMKLFixup 1.0.0 (AMD processors, experimental opt-in); the RX 9070 display driver (built by NullMoth from the pinned commit, experimental opt-in) | A project is added only if its licence lets 1401 use it (`p1401/licenses.json`, `tests/test_licenses.py`). Nothing is vendored. Credit and licence are in `NOTICE.md`. |
+| Downloaded from the author, pinned by URL, size and SHA-256 | WhateverXe 0.8.7 and WhateverXe Graphics v0.4.6 (Intel Xe-LP, Mac app opt-in); IntelMKLFixup 1.0.0 (AMD processors, experimental opt-in); the RX 9070 display driver (built by NullMoth from the pinned commit, experimental opt-in) | A project is added only if its licence lets 1401 use it (`p1401/licenses.json`, `tests/test_licenses.py`). Nothing is vendored. Credit and licence are in `NOTICE.md`. |
 | Idea built into NullMoth's own driver | PrimeBridge | See "PrimeBridge and the hybrid path" below. |
 | Patches reviewed for merge into the AMD / Intel test driver (NMXGPU) and the NVIDIA driver | WTLIntelGfx, ArrowWhatever, NvGfx, nullarc, IrisXe-macos-driver, Meteor-Lake-Xe-LPG-Metal-Graphics, RedNavi | A patch is merged only where its licence allows it and the author is credited in the commit. The checklist is in "What to review" below. |
 | Optional download, pinned | XPS13Plus-IrisXe-Tahoe (Thou Shalt Not Profit License) | Free to use, but a distributor must license copies under it, so it is never merged or hosted. On a Dell XPS 13 Plus the build notice gives the author's archive of one commit with its size and SHA-256 for the user to fetch and check. |
@@ -36,10 +36,10 @@ of every project claiming Tahoe), except WhateverXe and WhateverXe Graphics, whe
 
 | Repo | Licence (read from the LICENSE text) | What it is | Verdict | How 1401 uses it, or why not | Commit read |
 |---|---|---|---|---|---|
-| b00t0x/WhateverXe | BSD-3-Clause | Intel Xe-LP graphics (Tiger, Alder, Raptor Lake) by running Apple's Tiger Lake driver; Lilu plugin | Integrated | release 0.8.0 (this commit) pinned in the Mac app; the Mac app already offered 0.6.1 (commit 68a2427) | `db438fd` (2026-11-08) |
-| b00t0x/WhateverXe-Graphics | tools BSD-3 only; payloads not licensed | the graphics payloads WhateverXe needs, as an installer package | Integrated | release v0.4.1 pinned; fetched on the user's Mac from the author only, never mirrored (payloads are Apple's drivers) | `88d64a3` (2026-11-08) |
+| b00t0x/WhateverXe | BSD-3-Clause | Intel Xe-LP graphics (Tiger, Alder, Raptor Lake) by running Apple's Tiger Lake driver; Lilu plugin | Integrated | release 0.8.7 (this commit) pinned in the Mac app; the Mac app offered 0.8.0 (commit db438fd) before | `9092eb4` (2026-12-06) |
+| b00t0x/WhateverXe-Graphics | tools BSD-2 only; payloads not licensed | the graphics payloads WhateverXe needs, as an installer package | Integrated | release v0.4.6 pinned; fetched on the user's Mac from the author only, never mirrored (payloads are Apple's drivers) | `85767ab` (2026-12-06) |
 | carnations-botanica/IntelMKLFixup | GPL-3.0 | in-memory patch so Intel MKL applications run on AMD processors; Lilu plugin | Integrated | release 1.0.0 pinned in p1401/community.py, experimental opt-in, AMD processors only | `b77cd91` (2026-09-20) |
-| RX4Darwin/AMDRadeonRDNA4.kext | BSD-3-Clause | RX 9070 / 9070 XT display driver (Lilu plugin over IONDRVFramebuffer), no acceleration | Integrated | already built from this commit and mirrored by NullMoth (p1401/amd_rdna4.py); experimental opt-in | `49f7f20` (2026-10-12) |
+| RX4Darwin/AMDRadeonRDNA4.kext | BSD-3-Clause | RX 9070 family driver (Lilu plugin): display, Metal, hardware video with its package | Integrated | release 0.5.0 (this commit) fetched from its author by URL, size and SHA-256 (p1401/amd_rdna4.py; Mac app setup --rdna4 installs its package); on by default for 1002:7550/7551 | `4631042` (2026-12-03) |
 | myvoow/PrimeBridge | MIT (source, script, docs); NVRMFB patch is NullMoth's PolyForm code | internal screen of MUX-less Radeon 680M + NVIDIA laptops: forced HDMI head plus a copy into the firmware framebuffer | Idea built into our driver | release 0.4.8 needs NullMoth 2.6.3 exactly (hard-coded NVRMFB offsets); rebuilt in our driver as NMGopFB (AMD panel provider, 2.9) | `8c08c3e` (2026-11-02) |
 | Helemen7/RedNavi | BSD-3-Clause | RX 7800 XT (Navi 32) display driver on its own DCN 3.2 kext; developer prototype | Reviewed for merge into NMXGPU / the driver | assistant-aided (263 commits), not installable; read for the DCN bring-up order that NMXGPU's RDNA 3 path needs | `587de1a` (2026-11-08) |
 | Mountainatic/ArrowWhatever | PolyForm-NC (patches); MIT (scripts, docs) | ten patches over XeGfx 0.0.44 for Arrow Lake-HX: GGTT zero-copy scanout, 240 Hz HiDPI, Tile4/CCS scanout, colour | Reviewed for merge into NMXGPU / the driver | patches only (no code of its own to fetch); reviewed for NMXGPU and NMIntelFB, scanout ideas feed the hybrid import path | `555fbb2` (2026-11-06) |
@@ -106,7 +106,7 @@ are the IDs each project documents as running; `tests/test_community_gpu.py` run
 
 | Project | Matches | Result |
 |---|---|---|
-| WhateverXe | Intel Tiger Lake, Alder Lake, Raptor Lake: the 60 IDs of WhateverXe 0.8.0 (`intel_gpu.WHATEVERXE_IDS`, `App.xeIds` in the Mac app, the list in `nullmoth-setup.sh`; a test keeps the three equal) | The Mac app offers Intel Xe graphics after install (macOS 15.8 and later, 26.7 and later). New in 0.8.0: Tiger Lake `9A59 9AC0 9AC9 9AD9 9AF8`, Alder Lake `4626 4628 462A 46A0-46A2 46B0-46B2 46C0-46C2`, Raptor Lake `A720 A721`. |
+| WhateverXe | Intel Tiger Lake, Alder Lake, Raptor Lake: the 60 IDs of WhateverXe 0.8.7 (`intel_gpu.WHATEVERXE_IDS`, `App.xeIds` in the Mac app, the list in `nullmoth-setup.sh`; a test keeps the three equal) | The Mac app offers Intel Xe graphics after install (macOS 15.8 and later, 26.7 and later; not 27). New in 0.8.0: Tiger Lake `9A59 9AC0 9AC9 9AD9 9AF8`, Alder Lake `4626 4628 462A 46A0-46A2 46B0-46B2 46C0-46C2`, Raptor Lake `A720 A721`. |
 | IntelMKLFixup | CPU manufacturer AMD | Added to the EFI as an experimental driver, only when the user turns on experimental drivers. Intel processors never get it. |
 | PrimeBridge | `1002-1681` (Radeon 680M) with any NVIDIA GPU in the same scan | Build notice. The author's release works with NullMoth 2.6.3 only; NullMoth 2.9 has the method built in (Mac app, Hybrid laptop mode). |
 | WTLIntelGfx (XeGfx) | `8086-7D40 7D41 7D45 7D51 7D55 7D67 7DD1 7DD5` (the Meteor Lake and Arrow Lake IDs its README lists as running) | Build notice. |
@@ -200,3 +200,9 @@ cheapest source of findings for the AMD / Intel test driver. Hardware these auth
 WhateverXe moved from 0.6.1 to 0.8.0 this way. Its requirements did not change (Lilu, the modified AMFIPass build,
 `csr-active-config` 0x803, `-allow3d -disablegfxfirmware`, macOS 15.8 or 26.7 and later); the AMFIPass file has the same
 SHA-256 as before; only the kext, the graphics package and the uninstall script changed.
+
+WhateverXe moved from 0.8.0 to 0.8.7 (Graphics v0.4.1 to v0.4.6) the same way: the same 60 IDs, the same macOS range
+(its Graphics `tools/policy.json` admits Sequoia 15.8 and Tahoe 26.7 up to, not including, 27). Its README now names
+AMFIAnchor + AMFIAnchorInjector in place of the modified AMFIPass; the modified AMFIPass at the v0.4.6 commit is
+byte-identical to the one pinned before (SHA-256 71f41de4...) and carries the same signing key (the injector's
+SPKI and SKID are both inside its binary), so the setup keeps it. The uninstall script is unchanged (7fe12e97...).

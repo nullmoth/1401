@@ -24,7 +24,9 @@ def run(cfg, stage="install", efi_logo=True):
     names = between(s, 'TOOL_NAME="1401: Remove NVIDIA driver"', 'LOGO_FILE=NullMothLogo.efi\n')
     plan = between(s, "NEEDONCE=0; [ -z", 'ok "OpenCore already has every setting the driver needs"')
     apply = between(s, "  if [ $NEEDONCE = 1 ]; then", '    rm -f "$MP/$OCREL/Drivers/$LOGO_FILE" || fail=1\n  fi\n')
-    remove = between(s, "      i=$(once_index); if [ -n", 'rm -f "$MP/$OCREL/Drivers/$LOGO_FILE"; fi')
+    # the removal stages its config edits, then deletes the EFI files it no longer names once that config is published
+    remove = (between(s, "      i=$(once_index); if [ -n", 'EFIDEL+=("$MP/$OCREL/Drivers/$LOGO_FILE"); fi') + "\n"
+              + between(s, '    for x in ${EFIDEL[@]+"${EFIDEL[@]}"}; do rm -rf "$x"; done', "\n"))
     t = tempfile.mkdtemp()
     oc = os.path.join(t, "EFI", "OC")
     os.makedirs(os.path.join(oc, "Tools")); os.makedirs(os.path.join(oc, "Drivers"))
@@ -39,8 +41,8 @@ def run(cfg, stage="install", efi_logo=True):
         pathlib.Path(oc, "Tools", "NullMothSafe.efi").write_bytes(b"tool")
     edits = 'for e in "${EDITS[@]}"; do IFS="|" read -r k ty v <<<"$e"; plutil -replace "$k" $ty "$v" "$C"; done\n'
     body = remove if stage == "remove" else plan + "\n" + edits + apply
-    script = (f'ok() {{ echo "OK $*"; }}\nstop() {{ echo "STOP $*"; exit 1; }}\nC="{c}"; MP="{t}"; OCREL=EFI/OC; TOOL="{app}/NullMothSafe.efi"\n'
-              f'EDITS=(); DELADD=(); NEEDTOOL=0; NEEDBLOCK=0; NEEDAMFIPASS=0; fail=0\n{names}\n{funcs}\n{body}\n'
+    script = (f'ok() {{ echo "OK $*"; }}\nstop() {{ echo "STOP $*"; exit 1; }}\nC="{c}"; ORIGINAL_CONFIG="{c}"; CSREC="{t}/codesign"; MP="{t}"; OCREL=EFI/OC; TOOL="{app}/NullMothSafe.efi"\n'
+              f'EDITS=(); DELADD=(); NEEDTOOL=0; NEEDBLOCK=0; NEEDAMFIPASS=0; NEEDTRUST=0; TRUST=0; fail=0\n{names}\n{funcs}\n{body}\n'
               'echo "FAIL=$fail"\n')
     r = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr

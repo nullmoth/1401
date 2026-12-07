@@ -330,8 +330,18 @@ def eligible(disk, allow_large=False):
     return not why, why
 
 
+# PowerShell ends a single-quoted string at any of these five characters, not only the ASCII one (its language
+# specification, single-quote-character; CodeGeneration.EscapeSingleQuotedStringContent doubles all five). A USB
+# stick's FriendlyName and SerialNumber come from the device itself, so a curly quote in them must not end the string
+# in a script that runs as administrator.
+_PS_SINGLE_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
 def _q(s):
-    return "'" + str(s or "").replace("'", "''") + "'"
+    t = str(s or "")
+    for ch in _PS_SINGLE_QUOTES:
+        t = t.replace(ch, ch + ch)
+    return "'" + t + "'"
 
 
 def same_stick_ps(disk):
@@ -451,19 +461,54 @@ def letters_on(n):
 def current_number(disk):
     """The stick's disk number now. Taking a stick offline and online (the write's own retry, release()) can give it a
     new number: a 1.15 write log (10-13, ADATA USB Flash Drive) then sent diskpart "select disk 3" and got "The disk
-    you specified is not valid". Found again by serial; by size and model when the serial does not identify exactly one
-    disk (some controllers report a new serial on every read); the number the user picked when neither does."""
+    you specified is not valid". Found again by serial; by model when the serial does not identify exactly one disk
+    (some controllers report a new serial on every read). Only a USB disk of the picked size that Windows neither boots
+    nor runs from is a candidate, and the answer is erased next (raw MBR writes or diskpart clean) with no other check.
+    WAS: the serial search took any disk, and when neither search found exactly one the picked number was returned
+    unchecked, so after a renumbering the number could name another disk (one plugged in meanwhile) and that disk was
+    erased. Now a stick that cannot be found again stops the write (UsbError) instead of guessing."""
     n = int(disk["Number"])
     if platform.system() != "Windows":
         return n
-    out = _ps(f"""$sn = {_q((disk.get('SerialNumber') or '').strip())}; $sz = {int(disk['Size'])}; $fn = {_q(disk.get('FriendlyName'))}
-$all = @(Get-Disk -ErrorAction SilentlyContinue)
+    def ask():
+        return _ps(f"""$sn = {_q((disk.get('SerialNumber') or '').strip())}; $sz = {int(disk['Size'])}; $fn = {_q(disk.get('FriendlyName'))}
+$every = @(Get-Disk -ErrorAction SilentlyContinue)
+$all = @($every | Where-Object {{ $_.BusType -eq 'USB' -and -not $_.IsBoot -and -not $_.IsSystem -and $_.Size -eq $sz }})
 $hit = @($all | Where-Object {{ $sn -and (($_.SerialNumber + '').Trim() -eq $sn) }})
-if ($hit.Count -ne 1) {{ $hit = @($all | Where-Object {{ $_.Size -eq $sz -and $_.FriendlyName -eq $fn -and $_.BusType -eq 'USB' }}) }}
+if ($hit.Count -ne 1) {{ $hit = @($all | Where-Object {{ $_.FriendlyName -eq $fn }}) }}
 if ($hit.Count -eq 1) {{ Write-Output "NUMBER=$($hit[0].Number)" }}
+Write-Output "GETDISK=$($every.Count)"
 """)
-    got = next((ln.split("=", 1)[1].strip() for ln in (out or "").splitlines() if ln.startswith("NUMBER=")), "")
-    return int(got) if got.isdigit() else n
+
+    def value(out, key):
+        return next((ln.split("=", 1)[1].strip() for ln in (out or "").splitlines() if ln.startswith(key + "=")), "")
+
+    out = ask()
+    got = value(out, "NUMBER")
+    if not got.isdigit():
+        time.sleep(2)                    # Windows may still be bringing the stick back online
+        out = ask()
+        got = value(out, "NUMBER")
+    if not got.isdigit() and (disk.get("Via") == "Win32_DiskDrive" or value(out, "GETDISK") in ("", "0")):
+        # Get-Disk cannot answer for this stick: it was listed through WMI (whose size differs from Get-Disk's), or
+        # Get-Disk lists nothing on this PC. These are the sticks the diskpart fallback exists for, and stopping here
+        # took that fallback away from them. The stick is looked up again where it was listed: by its device instance
+        # path (one per plugged-in device), else by serial, model and size together; USB only, never the disk Windows
+        # runs from.
+        wmi = _ps(f"""$ErrorActionPreference = 'SilentlyContinue'
+$pnp = {_q((disk.get('UniqueId') or '').strip())}; $sn = {_q((disk.get('SerialNumber') or '').strip())}; $sz = {int(disk['Size'])}; $fn = {_q((disk.get('FriendlyName') or '').strip())}
+$sysd = $env:SystemDrive
+$sys = @(Get-WmiObject -Query "ASSOCIATORS OF {{Win32_LogicalDisk.DeviceID='$sysd'}} WHERE AssocClass=Win32_LogicalDiskToPartition" | ForEach-Object {{ $_.DiskIndex }})
+$usb = @(Get-WmiObject -Class Win32_DiskDrive | Where-Object {{ ($_.InterfaceType -eq 'USB' -or ($_.PNPDeviceID + '') -like 'USBSTOR\\*') -and ($sys -notcontains $_.Index) }})
+$hit = @($usb | Where-Object {{ $pnp -and (($_.PNPDeviceID + '') -eq $pnp) }})
+if ($hit.Count -ne 1) {{ $hit = @($usb | Where-Object {{ $sn -and (($_.SerialNumber + '').Trim() -eq $sn) -and (($_.Model + '').Trim() -eq $fn) -and ([int64]$_.Size -eq $sz) }}) }}
+if ($hit.Count -eq 1) {{ Write-Output "NUMBER=$($hit[0].Index)" }}
+""")
+        got = value(wmi, "NUMBER")
+    if not got.isdigit():
+        raise UsbError("1401 could not find the USB stick again after Windows gave it a new number, so nothing more was "
+                       "erased. Unplug the stick, plug it back in, press Refresh, pick it and write again.")
+    return int(got)
 
 
 def release(n):

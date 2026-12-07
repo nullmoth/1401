@@ -254,6 +254,23 @@ namespace A1401
             });
         }
 
-        public static string Q(string s) { return "\"" + s.Replace("\"", "\\\"") + "\""; }
+        // One argument for the Windows command line (CommandLineToArgvW / the C runtime rules): a run of backslashes is
+        // literal unless a quote follows it, so before a quote, and before the closing quote, each one is doubled. The
+        // old form left "E:\" (a drive root from the folder picker) as "E:\" whose last \" read as a literal quote, so
+        // the path ran into the next option.
+        public static string Q(string s)
+        {
+            var b = new System.Text.StringBuilder("\"");
+            int slashes = 0;
+            foreach (char c in s ?? "")
+            {
+                if (c == '\\') { slashes++; continue; }
+                if (c == '"') { b.Append('\\', slashes * 2 + 1); b.Append('"'); }
+                else { b.Append('\\', slashes); b.Append(c); }
+                slashes = 0;
+            }
+            b.Append('\\', slashes * 2);
+            return b.Append('"').ToString();
+        }
     }
 }

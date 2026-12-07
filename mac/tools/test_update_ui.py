@@ -15,7 +15,8 @@ const elements = new Map(), messages = [];
 function element(id) {
   if (!elements.has(id)) elements.set(id, {textContent:'', innerHTML:'', disabled:false,
     hidden:false, value:'auto', options:[], classList:{toggle(){}},
-    insertAdjacentHTML(_where, text){this.innerHTML += text;}, querySelectorAll(){return [];}});
+    insertAdjacentHTML(_where, text){this.innerHTML += text;}, querySelectorAll(){return [];},
+    closest(){return element(id + ':closest');}});
   return elements.get(id);
 }
 const context = {document:{getElementById:element,querySelectorAll(){return [];}},

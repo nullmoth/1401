@@ -189,7 +189,19 @@ def prepare(args):
     for name in ('NOTICE.md', 'LICENSE'):
         shutil.copyfile(REPO / name, app / name)
     shutil.copyfile(REPO / 'LICENSE', root / 'LICENSE.txt')
-    runpy.run_path(str(REPO / 'tools/build_cpu_helper.py'))['build'](REPO, app / 'bin')
+    if args.reuse_cpu_helper:
+        # Built without a Windows compiler (on a Mac): the baseline's helper is kept when its source and build script are
+        # the same as at the named commit, and the binary is still the one its own pin names.
+        changed = subprocess.run(['git', '-C', str(REPO), 'diff', '--quiet', args.reuse_cpu_helper, '--',
+                                  'native/cpu', 'tools/build_cpu_helper.py']).returncode
+        if changed != 0:
+            raise RuntimeError('The CPU helper source changed since ' + args.reuse_cpu_helper + '; it must be rebuilt on Windows.')
+        pin = json.loads((app / 'bin/cpu-helper.json').read_text())
+        if sha(app / 'bin/nm_cpuinfo.exe') != pin['sha256']:
+            raise RuntimeError('The baseline CPU helper does not match its own pin.')
+        print('CPU helper kept from the baseline (source unchanged since ' + args.reuse_cpu_helper + ').')
+    else:
+        runpy.run_path(str(REPO / 'tools/build_cpu_helper.py'))['build'](REPO, app / 'bin')
     tracked = subprocess.check_output(['git', '-C', str(REPO), 'ls-files', '-z', 'upstream'], text=True).split('\0')
     for relative in filter(None, tracked):
         target = app / relative
@@ -307,6 +319,8 @@ def main():
     prepare_parser.add_argument('--stage', required=True)
     prepare_parser.add_argument('--cache', required=True)
     prepare_parser.add_argument('--compiled', required=True)
+    prepare_parser.add_argument('--reuse-cpu-helper', metavar='COMMIT',
+                                help='keep the baseline CPU helper when native/cpu is unchanged since COMMIT (no Windows compiler)')
     package_parser = commands.add_parser('package')
     package_parser.add_argument('--stage', required=True)
     package_parser.add_argument('--evidence', required=True)

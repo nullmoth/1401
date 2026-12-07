@@ -12,17 +12,65 @@ STICK = {"Number": 3, "FriendlyName": "ADATA USB Flash Drive", "SerialNumber": "
 class Renumbered(unittest.TestCase):
     def number(self, ps_out):
         with mock.patch.object(usbwriter.platform, "system", return_value="Windows"), \
-             mock.patch.object(usbwriter, "_ps", return_value=ps_out) as ps:
-            return usbwriter.current_number(STICK), ps.call_args[0][0]
+             mock.patch.object(usbwriter, "_ps", return_value=ps_out) as ps, mock.patch.object(usbwriter.time, "sleep"):
+            return usbwriter.current_number(STICK), ps.call_args_list[0][0][0]
 
     def test_the_new_number_is_used(self):
         n, script = self.number("NUMBER=4\n")
         self.assertEqual(n, 4)
         self.assertIn("'2A57'", script)
 
-    def test_no_single_match_keeps_the_picked_number(self):
-        self.assertEqual(self.number("")[0], 3)
-        self.assertEqual(self.number("NUMBER=\n")[0], 3)
+    def test_no_single_match_stops_instead_of_guessing(self):
+        # the picked number may name another disk after a renumbering; it is never erased unchecked
+        for out in ("", "NUMBER=\n"):
+            with self.assertRaises(usbwriter.UsbError):
+                self.number(out)
+
+    def test_only_a_usb_disk_of_the_picked_size_that_windows_does_not_boot_or_run_from_is_a_candidate(self):
+        _, script = self.number("NUMBER=4\n")
+        line = next(ln for ln in script.splitlines() if ln.startswith("$all"))
+        for need in ("$_.BusType -eq 'USB'", "-not $_.IsBoot", "-not $_.IsSystem", "$_.Size -eq $sz"):
+            self.assertIn(need, line)
+        self.assertNotIn("Get-Disk", script.split("$all", 2)[2])   # both searches run over the filtered list only
+
+    def answers(self, disk, outs):
+        calls = []
+
+        def ps(script, *a, **k):
+            calls.append(script)
+            return outs[min(len(calls), len(outs)) - 1]
+        with mock.patch.object(usbwriter.platform, "system", return_value="Windows"), \
+             mock.patch.object(usbwriter, "_ps", side_effect=ps), mock.patch.object(usbwriter.time, "sleep"):
+            try:
+                return usbwriter.current_number(disk), calls
+            except usbwriter.UsbError:
+                return None, calls
+
+    def test_a_stick_listed_through_wmi_is_found_again_there(self):
+        # Get-Disk's size differs from Win32_DiskDrive's, so the Get-Disk search cannot match such a stick: it is looked
+        # up again by its device instance path, and the diskpart fallback made for these sticks goes on
+        wmi_stick = dict(STICK, Via="Win32_DiskDrive", UniqueId="USBSTOR\\DISK&VEN_ADATA\\2A57&0")
+        n, calls = self.answers(wmi_stick, ["GETDISK=2\n", "GETDISK=2\n", "NUMBER=5\n"])
+        self.assertEqual(n, 5)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("Win32_DiskDrive", calls[2])
+        self.assertIn("$sys -notcontains $_.Index", calls[2])          # never the disk Windows runs from
+        self.assertIn("'USBSTOR\\DISK&VEN_ADATA\\2A57&0'", calls[2])
+        self.assertIn("-like 'USBSTOR\\*'", calls[2])                  # one backslash reaches PowerShell
+
+    def test_get_disk_listing_nothing_falls_back_to_wmi(self):
+        n, calls = self.answers(STICK, ["GETDISK=0\n", "GETDISK=0\n", "NUMBER=3\n"])
+        self.assertEqual((n, len(calls)), (3, 3))
+
+    def test_negative_control_get_disk_answers_but_the_stick_is_gone_stops(self):
+        # Get-Disk works and listed this stick before: no second route, nothing is erased
+        n, calls = self.answers(STICK, ["GETDISK=2\n"])
+        self.assertIsNone(n)
+        self.assertEqual(len(calls), 2)                                 # asked twice (one retry), WMI never
+
+    def test_the_retry_finds_a_stick_that_was_still_coming_back(self):
+        n, calls = self.answers(STICK, ["GETDISK=2\n", "NUMBER=4\nGETDISK=2\n"])
+        self.assertEqual((n, len(calls)), (4, 2))
 
     def test_off_windows_the_picked_number_stands(self):
         with mock.patch.object(usbwriter.platform, "system", return_value="Darwin"):

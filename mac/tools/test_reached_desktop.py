@@ -228,6 +228,13 @@ let fEmpty = ReachedDesktop.featureLines(profiler: "", hid: "", showloaded: "", 
 print("f_empty=\(Data(fEmpty.joined(separator: "\n").utf8).base64EncodedString())")
 let fNoAudio = ReachedDesktop.featureLines(profiler: "{\"SPAudioDataType\":[{\"_items\":[]}]}", hid: "", showloaded: "", defaultRoute: "")
 print("f_noaudio=\(fNoAudio.first ?? "")")
+let xeLoaded = " 70  0 0x0 0x0 0x0 as.vit9696.Lilu (1.7.3) UUID <8>\n 90  0 0x0 0x0 0x0 org.b00t0x.WhateverXe (0.8.7) UUID <8>"
+let xeWith = ReachedDesktop.featureLines(profiler: "", hid: "", showloaded: xeLoaded, defaultRoute: "", pkgs: { "com.apple.pkg.X\norg.b00t0x.WhateverXe.Graphics\n" })
+print("f_xe_with=\(xeWith.last ?? "")")
+let xeWithout = ReachedDesktop.featureLines(profiler: "", hid: "", showloaded: xeLoaded, defaultRoute: "", pkgs: { "com.apple.pkg.X\n" })
+print("f_xe_without=\(xeWithout.last ?? "")")
+let xeNone = ReachedDesktop.featureLines(profiler: "", hid: "", showloaded: "", defaultRoute: "", pkgs: { "org.b00t0x.WhateverXe.Graphics\n" })
+print("f_xe_none=\(xeNone.contains { $0.hasPrefix("WhateverXe") } ? "yes" : "no")")
 let hPci = """
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array>
 <dict><key>class-code</key><data>AAMEAA==</data><key>vendor-id</key><data>hoAAAA==</data><key>device-id</key><data>0HoAAA==</data><key>layout-id</key><data>CwAAAA==</data></dict>
@@ -391,6 +398,11 @@ try:
         arm("(f) a machine where the tools answer nothing reads unknown, never 'none' or 'no device'",
             all(l.endswith(": unknown") for l in e.splitlines()) and len(e.splitlines()) == 7, e)
         arm("(f) no audio output is said plainly", vals.get("f_noaudio") == "audio: NO output device", vals.get("f_noaudio", ""))
+        arm("(f) WhateverXe loaded with its graphics package says installed and names it",
+            vals.get("f_xe_with") == "WhateverXe graphics package: installed (org.b00t0x.WhateverXe.Graphics)", vals.get("f_xe_with", ""))
+        arm("(f) WhateverXe loaded without its graphics package says not installed",
+            vals.get("f_xe_without") == "WhateverXe graphics package: not installed", vals.get("f_xe_without", ""))
+        arm("(f) no WhateverXe loaded: no WhateverXe line at all", vals.get("f_xe_none") == "no", vals.get("f_xe_none", ""))
         arm("(f) the summary carries the feature lines", "for line in featureLines()" in summ)
         arm("(g) the audio hardware line names each HD-audio controller, its layout-id and the attached codecs",
             vals.get("h_line") == "audio hardware: HDA 8086:7AD0 (layout-id 11), 10DE:22AD (no layout-id); codecs 10EC:0897",

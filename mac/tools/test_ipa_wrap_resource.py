@@ -6,6 +6,10 @@ import os
 import plistlib
 import struct
 import sys
+
+# importing a file of Resources must not leave a __pycache__ there: the app build takes that folder whole, and a .pyc
+# holds the build machine's paths
+sys.dont_write_bytecode = True
 import tempfile
 import unittest
 import zipfile

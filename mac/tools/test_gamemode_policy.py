@@ -4,8 +4,13 @@ tools are replaced by a recording runner, so nothing real is touched."""
 import importlib.util
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
+
+# importing a file of Resources must not leave a __pycache__ there: the app build takes that folder whole, and a .pyc
+# holds the build machine's paths
+sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("gm", os.path.join(HERE, "..", "Resources", "nullmoth-gamemode-policy.py"))

@@ -34,6 +34,7 @@ from . import intel_gpu
 from . import ryzen_power
 from . import community
 from . import own_experimental
+from . import own_gpu
 from . import legacy
 from . import own_virtualsmc
 from . import community_gpu
@@ -944,7 +945,7 @@ def _nullmoth_gpu_pass(checker, h):
         # opt-in/experimental route, or no driver at all.
         gpus = checker.hardware_report.get("GPU", {})
         # Navi 48 cards are described in full by the RDNA 4 display-driver pass (amd_rdna4), so skip them here.
-        amd_notes = amd_gpu.notes(checker.hardware_report, skip_ids=amd_rdna4.NAVI48_IDS)
+        amd_notes = amd_gpu.notes(checker.hardware_report, skip_ids=amd_rdna4.NAVI48_IDS + amd_rdna4.NAVI44_IDS)
         h.notices.extend(amd_notes)
         # NVIDIA cards older than Turing: say what they get instead of leaving the generic basic-display line.
         h.notices.extend(nvidia_legacy.notes(checker.hardware_report))
@@ -1049,6 +1050,8 @@ def _select(o, h, policy, res, report, load_capture, prepare):
     panel = None if keep else panel_guard.active_panel_notice(disabled, capture)
     if panel:
         h.notices.append(panel)
+    # a GPU one of NullMoth's experimental GPU drivers is for stays powered on and visible, so the driver can find it (own_gpu)
+    disabled, gpu_kept = own_gpu.keep_cards(disabled, mv)
     # a device the engine switched off but a catalogued driver covers is switched back on before ACPI patches and kexts follow it
     cust, disabled, held, held_ids = community.reclaim(cust, disabled, hw, mv, policy.experimental_drivers)
     h.notices.extend(held)
@@ -1106,7 +1109,8 @@ def _select(o, h, policy, res, report, load_capture, prepare):
             ["Turn off Intel VMD: " + res.storage_plan["bios_path"]] if res.storage_plan["kind"] == "vmd-off" else
             ["Install macOS on a drive macOS can see (a USB SSD)"])
     return types.SimpleNamespace(cust=cust, disabled=disabled, smbios=smbios, mv=mv, needs_oclp=needs_oclp,
-                                 net_status=net_status, machine_key=machine_key, prior_identity=prior_identity, hw=hw)
+                                 net_status=net_status, machine_key=machine_key, prior_identity=prior_identity, hw=hw,
+                                 gpu_kept=gpu_kept)
 
 
 def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True):
@@ -1140,6 +1144,10 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
             amd_rdna4.register()    # the RDNA 4 (RX 9070) community display driver, built and mirrored by us
         except Exception as e:  # noqa: BLE001 - a GPU add-on must never stop a build from starting
             h.notices.append(f"AMD RDNA 4 support not loaded: {type(e).__name__}: {e}")
+        try:
+            intel_gpu.pin_build_kexts()   # WhateverXe + its AMFIPass build: the pinned pair, not the newest release
+        except Exception as e:  # noqa: BLE001 - a GPU add-on must never stop a build from starting
+            h.notices.append(f"Intel Xe pins not loaded: {type(e).__name__}: {e}")
         try:
             community.register()    # pinned community drivers for hardware the engine has none for (community.py)
         except Exception as e:  # noqa: BLE001 - an add-on must never stop a build from starting
@@ -1217,6 +1225,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                 own_virtualsmc.replace(out_dir, h.notices)   # VirtualSMC set built from source: more fan chips (own_virtualsmc.py)
                 # NullMoth's own EFI drivers that fit this PC, placed switched off (own_experimental.py)
                 own_experimental.place(out_dir, h.notices, nvidia=any(n.startswith(NVIDIA_NOTICE) for n in h.notices))
+                # NullMoth's own experimental GPU drivers for this PC's card, placed switched off (own_gpu.py)
+                own_gpu.place(out_dir, h.notices, cust, macos=mv, kept=getattr(sel, "gpu_kept", ()))
                 _keep_identity(out_dir, prior_identity, machine_key, h)
                 _identity_rom_pass(out_dir, prior_identity, h)
                 res.decisions = h.decisions  # the policy pass reads what was decided

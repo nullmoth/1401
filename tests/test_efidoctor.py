@@ -33,8 +33,56 @@ def report(root, platform="Laptop", cpu="AMD"):
 
 
 class Doctor(unittest.TestCase):
-    def test_hand_built_laptop_efi_is_diagnosed_then_fixed(self):
+    def setUp(self):
+        # never the network: the driver packages come from a stub that refuses, unless a test hands one in
+        from unittest import mock
+        from p1401 import mirror
+        p = mock.patch.object(mirror, "fetch", side_effect=OSError("no network in tests")); p.start(); self.addCleanup(p.stop)
+
+    def test_a_user_efi_gets_nullmoth_s_driver_for_its_card_switched_off(self):
+        from unittest import mock
+        from p1401 import own_gpu
+        from tests.test_own_gpu import package
         with tempfile.TemporaryDirectory() as t:
+            cfgp = make(t, ["Lilu.kext"])
+            rep = os.path.join(t, "Report.json")
+            json.dump({"Motherboard": {"Platform": "Desktop"}, "CPU": {"Manufacturer": "AMD"},
+                       "GPU": {"RX 6600": {"Manufacturer": "AMD", "Device Type": "Discrete GPU", "Device ID": "1002-73FF"},
+                               "RX 6500 XT": {"Manufacturer": "AMD", "Device Type": "Discrete GPU", "Device ID": "1002-743F"}}}, open(rep, "w"))
+            dry = efidoctor.check(t, rep, [], fix=False, macos="26")
+            self.assertTrue(any("Navi2xEnabler.kext, switched off" in x for x in dry["would_fix"]), dry)
+            self.assertFalse(dry["ok"])
+            self.assertEqual([x for x in dry["would_fix"] if "nullmoth-driver" in x and "Navi2x" not in x], [])
+            data, pin = package()
+            with mock.patch.object(own_gpu, "PACKAGE", pin), mock.patch("p1401.mirror.fetch", return_value=data):
+                done = efidoctor.check(t, rep, [], fix=True, macos="26")
+            add = plistlib.load(open(cfgp, "rb"))["Kernel"]["Add"]
+            self.assertEqual([(k["BundlePath"], k["Enabled"]) for k in add], [("Lilu.kext", True), ("Navi2xEnabler.kext", False)])
+            self.assertTrue(done["ok"], done)
+            self.assertTrue(efidoctor.check(t, rep, [], fix=False, macos="26")["ok"])      # placed once, not again
+
+    def test_a_driver_that_cannot_be_fetched_is_a_problem_not_a_fix(self):
+        with tempfile.TemporaryDirectory() as t:
+            make(t, ["Lilu.kext"])
+            rep = os.path.join(t, "Report.json")
+            json.dump({"Motherboard": {"Platform": "Desktop"}, "CPU": {"Manufacturer": "AMD"},
+                       "GPU": {"RX 6500 XT": {"Manufacturer": "AMD", "Device Type": "Discrete GPU", "Device ID": "1002-743F"}}}, open(rep, "w"))
+            done = efidoctor.check(t, rep, [], fix=True, macos="26")     # setUp's stub refuses the download
+            self.assertFalse(done["ok"]); self.assertTrue(any("Navi2xEnabler.kext could not be added" in p for p in done["problems"]), done)
+
+    def test_macos_15_user_efi_gets_no_tahoe_only_gpu_driver(self):
+        with tempfile.TemporaryDirectory() as t:
+            make(t, ["Lilu.kext"])
+            rep = os.path.join(t, "Report.json")
+            json.dump({"Motherboard": {"Platform": "Desktop"}, "CPU": {"Manufacturer": "AMD"},
+                       "GPU": {"RX 6500 XT": {"Manufacturer": "AMD", "Device Type": "Discrete GPU", "Device ID": "1002-743F"}}}, open(rep, "w"))
+            self.assertTrue(efidoctor.check(t, rep, [], fix=False, macos="24")["ok"])
+
+    def test_hand_built_laptop_efi_is_diagnosed_then_fixed(self):
+        from unittest import mock
+        from p1401 import own_experimental
+        # NullMoth's own drivers have their own arms below; this one is about the config rules
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(own_experimental, "wanted", return_value=[]):
             cfgp = make(t, ["WhateverGreen.kext", "Lilu.kext"])
             log = os.path.join(t, "opencore-1.txt"); open(log, "w").write("AAPL: #[EB.MM.AKM|!] Err(0xE)\n")
             before = open(cfgp, "rb").read()

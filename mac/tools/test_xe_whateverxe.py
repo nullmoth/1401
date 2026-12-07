@@ -16,9 +16,9 @@ SETUP = pathlib.Path(__file__).resolve().parents[1] / "Resources/nullmoth-setup.
 START, END = 'if [ -n "${XE:-}" ]; then', 'if [ -n "${GPUTEST:-}" ]; then'
 HS, HE = "# Kexts the driver's OpenCore setup needs", "booted_part() {"
 GUID = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
-PINS = {"WhateverXe.kext": "5b71e14ce10c673f6baba276183f268d7f04766d298cd34f1df0bb96f11c8e4b",
+PINS = {"WhateverXe.kext": "0d4de812b16fd5cce661383a40db1c064d31fcd612858a04536bd29d9d3773b9",
         "AMFIPass-Mod.zip": "71f41de42e355d2a83e6f093ef34a5b24d0a9c9a9085830b2317f1b874f56250",
-        "WhateverXe-Graphics.pkg": "7f7ce3b924ad421cff0c4f30534598858474b8c9539c4b889a461bc1d5fed02c"}
+        "WhateverXe-Graphics.pkg": "70d5045937c3d34dabf6c5b7faf001bec904f6c64b6c1d4d0d350bea62200933"}
 PKG = b"pkg\n"
 
 
@@ -67,7 +67,7 @@ def run(mode, kexts, folders=("Lilu.kext",), dev="9A49", ver="15.8.1", bootargs=
     az, asha = zipped(t, "amfi.zip", "AMFIPass.kext")
     b = os.path.join(t, "bin"); os.makedirs(b, exist_ok=True)
     stub(b, "curl", f'out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; http*) url=$1;; esac; shift; done\n'
-                    f'case "$url" in *WhateverXe-0.8.0*) cp "{wz}" "$out";; *AMFIPass*) cp "{az}" "$out";; '
+                    f'case "$url" in *WhateverXe-0.8.7*) cp "{wz}" "$out";; *AMFIPass*) cp "{az}" "$out";; '
                     f'*.pkg) echo pkg > "$out";; *) exit 22;; esac')
     stub(b, "sysctl", 'echo GenuineIntel')
     d = dev.lower()
@@ -88,6 +88,8 @@ def run(mode, kexts, folders=("Lilu.kext",), dev="9A49", ver="15.8.1", bootargs=
               'get() { plutil -extract "$1" raw -o - "$C" 2>/dev/null; }\n'
               'step() { echo "STEP $*"; }; ok() { echo "OK $*"; }; note() { echo "NOTE $*"; }; ro_why() { :; }\n'
               'cleanup() { :; }; stop() { echo "STOP $*"; exit 3; }\n'
+              # code signing was never switched on in these cases: the real function then does nothing
+              'codesign_leave() { :; }\n'
               + s[s.index("csr_of() {"):s.index("\n", s.index("csr_data() {"))] + "\n"
               + block)
     env = dict(os.environ, PATH=b + ":" + os.environ["PATH"])
@@ -156,7 +158,7 @@ class Xe(unittest.TestCase):
         self.assertNotIn("csr-active-config", out)
 
     def test_second_run_with_whateverxe_loaded_installs_the_graphics_package(self):
-        rc, out, c, t = run("on", list(BASE), folders=("Lilu.kext",), loaded="org.b00t0x.WhateverXe (0.8.0) X")
+        rc, out, c, t = run("on", list(BASE), folders=("Lilu.kext",), loaded="org.b00t0x.WhateverXe (0.8.7) X")
         self.assertEqual(rc, 0, out)
         self.assertTrue(os.path.exists(os.path.join(t, "installed")), out)
         self.assertNotIn(("WhateverXe.kext", True), names(c), "the package step does not touch the config")
@@ -172,10 +174,18 @@ class Xe(unittest.TestCase):
         self.assertIn("not one WhateverXe supports", self.assert_untouched(dev="3E92"))
 
     def test_old_macos_is_refused(self):
-        self.assertIn("15.8 or later", self.assert_untouched(ver="15.7.4"))
+        self.assertIn("15.8", self.assert_untouched(ver="15.7.4"))
+
+    def test_sequoia_15_9_is_refused(self):
+        # the graphics package's policy admits Sequoia only before 15.9 (v0.4.6 tools/policy.json)
+        self.assertIn("not 15.9 or later", self.assert_untouched(ver="15.9"))
 
     def test_tahoe_before_26_7_is_refused(self):
         self.assertIn("26.7 or later", self.assert_untouched(ver="26.6.2"))
+
+    def test_macos_27_is_refused(self):
+        # WhateverXe Graphics v0.4.6 admits Tahoe only up to, not including, 27 (its tools/policy.json)
+        self.assertIn("26.7 or later", self.assert_untouched(ver="27.0"))
 
     def test_the_nmx_intel_test_driver_blocks_it(self):
         self.assertIn("turn it off first", self.assert_untouched(bootargs="-nmxintel keepsyms=1"))

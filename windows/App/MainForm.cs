@@ -78,7 +78,7 @@ namespace A1401
         readonly LinkLabel doctorLink = new LinkLabel();
         readonly LinkLabel firmwareLink = new LinkLabel();
         readonly ListView facts = new ListView();
-        bool busy, scanned, built, written, listing, showingPrerequisites;
+        bool busy, scanned, built, written, listing, showingPrerequisites, ownEfi;   // ownEfi: the stick gets the user's own EFI
         // The newest 1401 when this one is older (startup check), else null. 10-12: 61% of a day's 170 failed writes came
         // from versions whose bugs were already fixed (1.1.0 alone: 59), so an old 1401 updates before it builds anything.
         string mustUpdate;
@@ -866,6 +866,7 @@ namespace A1401
             }
             if (page == 2 && !built)
             {
+                ownEfi = false;
                 busy = true; next.Enabled = false; log.Clear();
                 efiDir = Path.Combine(Engine.Work, "efi");
                 var rep = Path.Combine(scanDir, "Report.json"); var acpi = Path.Combine(scanDir, "ACPI");
@@ -950,7 +951,7 @@ namespace A1401
                 // plug the stick in here, after the build, and erasing it deletes that log. WAS: AMD PCs that stopped in
                 // boot.efi were rebuilt with the same settings every time, because their log never reached the build.
                 var picked = d.Letters.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l + "\\").ToList();
-                if (StickBootLogs(picked).Any(f => !buildLogFiles.Contains(f)))
+                if (!ownEfi && StickBootLogs(picked).Any(f => !buildLogFiles.Contains(f)))
                 {
                     stickRoots.Clear(); stickRoots.AddRange(picked);
                     Say(Loc.T("This stick holds the log of a start that did not finish. Building again with it before the stick is erased."));
@@ -1368,7 +1369,7 @@ namespace A1401
                 if (pick.ShowDialog(this) != DialogResult.OK) return;
                 root = pick.SelectedPath;
             }
-            var args = "p1401.efidoctor " + Engine.Q(root);
+            var args = "p1401.efidoctor " + Engine.Q(root) + " --macos " + PickedDarwin(osPick.SelectedIndex);
             var rep = scanDir == null ? null : Path.Combine(scanDir, "Report.json");
             if (rep != null && File.Exists(rep)) args += " --report " + Engine.Q(rep);
             try
@@ -1382,7 +1383,7 @@ namespace A1401
             int rc = await Engine.Run(args, l => { lock (lines) lines.Add(l); });
             busy = false;
             var text = string.Join("\r\n", lines.Where(l => l.StartsWith("  ")));
-            if (rc == 0) { MessageBox.Show(this, Loc.T("Your EFI passed every check 1401 makes.\r\n\r\n") + text, "1401", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (rc == 0) { MessageBox.Show(this, Loc.T("Your EFI passed every check 1401 makes.\r\n\r\n") + text, "1401", MessageBoxButtons.OK, MessageBoxIcon.Information); OfferOwnEfi(root); return; }
             bool fixable = lines.Any(l => l.StartsWith("  needs fixing"));
             if (!fixable) { MessageBox.Show(this, Loc.T("1401 found problems it cannot fix by itself:\r\n\r\n") + text, "1401", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (MessageBox.Show(this, text + Loc.T("\r\n\r\nFix these in your config.plist now? The current one is kept as a backup next to it."),
@@ -1392,6 +1393,55 @@ namespace A1401
             busy = false;
             MessageBox.Show(this, string.Join("\r\n", lines.Where(l => l.StartsWith("  "))), "1401",
                             MessageBoxButtons.OK, rc == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            if (rc == 0) OfferOwnEfi(root);
+        }
+
+        // A user's own EFI that passed (or was fixed by) the checks above can make the installer stick instead of a 1401
+        // build: it is copied into the work folder, so writing the stick never touches the user's original, and the stick
+        // is written exactly as after a build. Needs this PC checked first (the stick's macOS comes from the picker).
+        void OfferOwnEfi(string root)
+        {
+            if (!scanned || busy) return;
+            string src = null;
+            foreach (var c in new[] { Path.Combine(root, "EFI"), root })
+                if (File.Exists(Path.Combine(c, "OC", "config.plist"))) { src = c; break; }
+            if (src == null) return;
+            var mac = PickedDarwin(osPick.SelectedIndex);
+            if (MessageBox.Show(this, Loc.F("Make the macOS {0} installer stick with this EFI instead of one 1401 builds?", MacName(mac)),
+                                "1401", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                var dir = Path.Combine(Engine.Work, "efi");
+                // The copy is made beside the work folder first and swapped in when it is complete. The EFI being
+                // offered can be the one already in the work folder: deleting that folder first deleted the source,
+                // and a copy that failed half-way left no EFI at all.
+                var fresh = dir + ".own";
+                if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+                CopyTree(src, Path.Combine(fresh, "EFI"));
+                if (!File.Exists(Path.Combine(fresh, "EFI", "OC", "config.plist")))
+                    throw new IOException("the copy has no OC\\config.plist");
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                Directory.Move(fresh, dir);
+                efiDir = dir;
+            }
+            catch (Exception e) { Say(Loc.F("Could not copy your EFI ({0}). Nothing was changed.", e.Message)); return; }
+            darwin = mac; macosFull = mac + ".99.99";
+            summary = Loc.F("macOS {0} with your own EFI from {1}, checked by 1401.", MacName(mac), src);
+            ownEfi = true; built = true; written = false; showingPrerequisites = false;
+            Go(2);
+        }
+
+        static void CopyTree(string from, string to)
+        {
+            // Links are skipped (junctions, symbolic links, mount points): a folder link in someone else's EFI would copy
+            // files from elsewhere on this PC onto the stick, and a link back to a parent never ends.
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(from))
+                // files are copied whatever their attributes: a cloud-synced folder marks ordinary files as reparse
+                // points, and skipping those made an EFI with nothing in it
+                File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+            foreach (var d in Directory.GetDirectories(from))
+                if ((File.GetAttributes(d) & FileAttributes.ReparsePoint) == 0) CopyTree(d, Path.Combine(to, Path.GetFileName(d)));
         }
 
         internal async void OfferStickLogs(bool asked)

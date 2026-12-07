@@ -1,4 +1,10 @@
 "use strict";
+// the older-card kits (setup --gpukit): what each is for, and the macOS releases its installer accepts
+const GPUKIT_NAME = {amdgcn: "AMD GCN 1-3", kepler: "NVIDIA Kepler", legacyrm: "NVIDIA Maxwell / Pascal", inteligpu: "Intel HD 4000 - Iris Pro 6200"};
+const GPUKIT_MACOS = {amdgcn: [15, 26], kepler: [26], legacyrm: [26], inteligpu: [26]};
+let gpuKit = "";
+// generated from p1401/own_gpu.py DRIVERS: the cards each experimental GPU driver is for
+const EXP_GPU_IDS = {"navi2x":["1002-73C0","1002-73C1","1002-73C3","1002-73DA","1002-73DB","1002-73DC","1002-73DD","1002-73DE","1002-73DF","1002-7420","1002-7421","1002-7422","1002-7423","1002-7424","1002-743F"],"rdna2i":["1002-1681","1002-164E","1002-13C0","1002-1506"],"vegaapu":["1002-15DD","1002-15D8","1002-15E7","1002-1636","1002-1638","1002-164C"],"rdna3":["1002-7448","1002-7449","1002-744A","1002-744B","1002-744C","1002-744D","1002-744E","1002-744F","1002-7450","1002-7451","1002-7452","1002-7453","1002-7454","1002-7455","1002-7456","1002-7457","1002-7458","1002-7459","1002-745A","1002-745B","1002-745C","1002-745D","1002-745E","1002-745F","1002-7470","1002-7471","1002-7472","1002-7473","1002-7474","1002-7475","1002-7476","1002-7477","1002-7478","1002-7479","1002-747A","1002-747B","1002-747C","1002-747D","1002-747E","1002-747F","1002-7480","1002-7481","1002-7482","1002-7483","1002-7484","1002-7485","1002-7486","1002-7487","1002-7488","1002-7489","1002-748A","1002-748B","1002-748C","1002-748D","1002-748E","1002-748F","1002-7490","1002-7491","1002-7492","1002-7493","1002-7494","1002-7495","1002-7496","1002-7497","1002-7498","1002-7499","1002-749A","1002-749B","1002-749C","1002-749D","1002-749E","1002-749F","1002-15BF","1002-15C8","1002-1900","1002-1901","1002-150E","1002-1586","1002-1114","1002-1902"],"rkl":["8086-4C80","8086-4C8A","8086-4C8B","8086-4C8C","8086-4C90","8086-4C9A"]};
 const $ = (id) => document.getElementById(id);
 const post = (m) => window.webkit.messageHandlers.nm.postMessage(m);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -92,6 +98,36 @@ function armEvent(d) {
 
 function render(m) {
   S.mac = m;
+  // the community-driver panels show only on a Mac whose scan has a GPU they drive (the Xe panel had nothing showing it)
+  $("xecard").hidden = !m.gpus.some((g) => g.xe);
+  // first start on an Intel Xe Mac whose Intel GPU has no Metal yet: say the one step left, right under the verdict
+  { const xe = m.gpus.some((g) => g.xe) && !m.gpus.some((g) => g.vendor === "10DE" || g.vendor === "1002"), metalIntel = (m.metal || []).some((n) => /Intel|Iris|UHD/i.test(n));
+    const v = m.xeLoaded || "", step = !v ? "Turn on Intel Xe graphics in the panel below (WhateverXe), then restart."
+      : v !== "0.8.7" ? "WhateverXe " + v + " is loaded; Metal needs 0.8.7 and its graphics package. Press Turn it on in the Intel Xe panel below: it updates WhateverXe, then restart and press it once more."
+      : !m.xePkg ? "WhateverXe is loaded; its graphics package (which gives Metal) is not installed yet. Press Turn it on in the Intel Xe panel below, then restart." : "";
+    $("xebanner").hidden = !(xe && !metalIntel && step); $("xebannertext").textContent = step; }
+  $("rdna4card").hidden = !m.gpus.some((g) => g.rdna4);
+  // older cards Apple dropped: the kit for the first such GPU, on a macOS that kit is for (setup --gpukit)
+  { const g = m.gpus.find((x) => x.gpukit); const k = g && g.gpukit; const ok = k && (GPUKIT_MACOS[k] || []).includes(m.major);
+    $("gpukitcard").hidden = !ok; gpuKit = ok ? k : "";
+    // the one step this Mac's graphics still needs, at the top: one press does the download, build, install and OpenCore
+    // settings (setup --gpukit), then a restart
+    const on = (m.gpukitsOn || []).includes(k);
+    // No banner for Maxwell / Pascal: that kit is the kernel driver alone (no Metal until the legacy Vulkan driver ships),
+    // so there is nothing to gain yet from sending every such card to it. Its card below still offers it.
+    $("gkbanner").hidden = !ok || on || k === "legacyrm";
+    if (ok && !on) $("gkbannertext").textContent = g.name + " needs NullMoth's " + GPUKIT_NAME[k] + " drivers. One press installs them (only the files they need, from Apple, checked file by file); then restart. These drivers are built from Apple's own and checked against this macOS, but NullMoth has not run them on this card yet. If the Mac does not reach the desktop afterwards: hold Shift while it starts (Safe Mode leaves them out), open 1401 and remove them under Older graphics card drivers.";
+    if (ok) { $("gkname").textContent = g.name + " (" + GPUKIT_NAME[k] + ")";
+      $("gknote").textContent = k === "legacyrm" ? "This gives the card its kernel driver; Metal on it also needs the legacy Vulkan driver a later NullMoth driver release carries." : ""; } }
+  // Code signing (setup --code-signing): offered only once this Mac's own running system shows NMTrust working
+  { const c = m.codesign || {};
+    $("csbanner").hidden = !c.ready;
+    if (c.ready) $("csbannertext").textContent = "macOS's own code-signing checks are switched off on this Mac, because the NVIDIA driver used to need that. It no longer does: NullMoth's NMTrust is working on this Mac (it checked " + c.listed + " driver files on this start) and lets macOS load the driver's own files while it checks everything else again. One press takes amfi_get_out_of_my_way, amfi=0x80 and ipc_control_port_options out of the boot arguments; then restart. You can switch back here.";
+    $("cson").hidden = !(c.on || c.pending || c.broken);
+    $("csontext").textContent = c.broken ? "Code signing is on, but NMTrust is not running on this start, so macOS refuses the NVIDIA driver's files. Switch off and restart to get the driver back." : c.pending ? "Code signing switches on at the next start. Restart to finish." : "macOS checks code signatures on this Mac, as Apple ships it; NMTrust lets the NVIDIA driver's own files load. Switch off only if something else on this Mac needs the checks off."; }
+  // the experimental GPU drivers (p1401/own_gpu.py places them in the EFI switched off): only on a Mac with the card
+  for (const [id, ids] of Object.entries(EXP_GPU_IDS)) { const p = $("exp-" + id).closest("p");
+    p.hidden = !m.gpus.some((g) => ids.includes(String(g.vendor).toUpperCase() + "-" + String(g.device).toUpperCase())); }
   $("ver").textContent = m.version;
   const card = m.gpus.find((g) => g.supported) || m.gpus.find((g) => g.vendor === "10DE");
   const on = m.kexts >= 4 && m.metal.some((n) => /NVIDIA|GeForce|RTX/i.test(n));
@@ -238,7 +274,7 @@ const NM = {
     }
     if (event === "run") {
       const busy = data.state === "start";
-      ["dry", "go", "rm", "dl", "updchk", "upddrv", "upd", "updc"].forEach((b) => ($(b).disabled = busy));
+      ["dry", "go", "rm", "dl", "updchk", "upddrv", "upd", "updc", "gkbannergo", "csbannergo", "csoff"].forEach((b) => ($(b).disabled = busy));
       if (busy) { $("logwrap").hidden = false; $("log").textContent = ""; return; }
       if (data.why) { $("logwrap").hidden = false; logLine(data.why); }
       if (data.state === "cancelled") {
@@ -309,6 +345,13 @@ $("ryzstat").onclick = () => post({ act: "ryzenpower", status: true, efi: efi() 
 $("ryzoff").onclick = () => post({ act: "ryzenpower", on: false, efi: efi() });
 $("xeon").onclick = () => post({ act: "xe", on: true, efi: efi() });
 $("xeoff").onclick = () => post({ act: "xe", on: false, efi: efi() });
+$("r4on").onclick = () => post({ act: "rdna4", on: true, efi: efi() });
+$("r4off").onclick = () => post({ act: "rdna4", on: false, efi: efi() });
+$("gkon").onclick = () => gpuKit && post({ act: "gpukit", kit: gpuKit, on: true, efi: efi() });
+$("gkbannergo").onclick = () => gpuKit && post({ act: "gpukit", kit: gpuKit, on: true, efi: efi() });
+$("csbannergo").onclick = () => post({ act: "codesign", on: true, efi: efi() });
+$("csoff").onclick = () => post({ act: "codesign", on: false, efi: efi() });
+$("gkoff").onclick = () => gpuKit && post({ act: "gpukit", kit: gpuKit, on: false, efi: efi() });
 $("armon").onclick = () => { $("armon").disabled = true; post({ act: "arm", op: "on" }); };
 $("armoff").onclick = () => post({ act: "arm", op: "off" });
 $("armreqon").onclick = () => { $("armreq").hidden = true; $("armon").disabled = true; post({ act: "arm", op: "on", from: "windows" }); };

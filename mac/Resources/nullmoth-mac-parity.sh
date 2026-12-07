@@ -10,7 +10,8 @@
 # Exit status: 0 nothing to report, 1 something to report, 2 bad usage or not root.
 set -u
 PATH=$PATH:/usr/bin:/usr/sbin:/bin:/sbin   # a launchd job has a short PATH; the caller's tools win
-STATE_DIR=${NULLMOTH_STATE_DIR:-/Library/NullMoth}
+# root never takes the state folder from the environment (a test, run as a user, may move it)
+STATE_DIR=/Library/NullMoth; [ "$(/usr/bin/id -u)" = 0 ] || STATE_DIR=${NULLMOTH_STATE_DIR:-/Library/NullMoth}
 BACKUP="$STATE_DIR/power-profile.backup"
 ROM_GUID=4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14
 problems=0

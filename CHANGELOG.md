@@ -3,6 +3,19 @@
 Each release also bundles the NVIDIA driver and Mac app of the same version; see the
 [driver changelog](https://github.com/nullmoth/nvidia-macos-driver/blob/main/CHANGELOG.md).
 
+## 3.3
+1401 for Windows, the Mac app and the NVIDIA driver, all 3.3. For macOS 26 and earlier. The driver's changes are in its own changelog.
+- macOS 26 can keep code signing switched on. The driver installs NMTrust, a small kernel extension that lets only the driver's own files, in the driver's own folders, past macOS's library check. After the driver has started once with it, the Mac app offers "Code signing: switch on"; that takes the three AMFI boot arguments out and turns AMFIPass off. "Switch off" puts them back, and a start where NMTrust is not working switches it off by itself and restarts once.
+- Older graphics cards: the Mac app offers NullMoth's kits for AMD GCN 1-3, NVIDIA Kepler, NVIDIA Maxwell/Pascal and Intel HD 4000 to Iris Pro 6200 on the matching cards. The kits run on Macs without the Xcode command line tools, undo a placement that fails part-way, and report a removal macOS refused instead of calling it done.
+- Experimental AMD and Intel drivers: Navi 22/24, RDNA 2 and Vega integrated graphics, RDNA 3, RDNA 4 (RX 9070 and RX 9060, AMDRadeonRDNA4 0.5.0 pinned by SHA-256) and Rocket Lake, each placed switched off and switched on from the app. Changing one no longer switches off an Intel Xe driver the Mac already uses.
+- AMD: every other device id of a chip Apple accelerates is given that chip's accelerated id; Lexa (RX 540/550) is covered on macOS 15 and 26; GCN 1-3 same-die ids on macOS 15, 26 and 27.
+- Intel Xe: WhateverXe 0.8.7 and its graphics package are pinned by SHA-256; an older loaded WhateverXe is updated first.
+- Removing the driver no longer stops on other NullMoth kernel extensions (the Ryzen power driver, an older-card kit) and keeps an older-card kit's drivers in the collection.
+- The Windows app pins the 3.3 driver package for the stick (it still named an older one).
+- Security: root commands start in a clean environment; the Mac app's web views load only the app's own pages; Windows updates need the bound signature (.bsig); text from a USB stick is quoted safely in administrator commands; Send logs copies only plain files; the app refuses an update older than itself.
+- The USB writer never erases a disk it cannot find again after Windows renumbers the stick.
+- First-login report: NVIDIA display, probe, video encoder and audio codec lines, and whether the Intel Xe graphics package is installed.
+
 ## 3.2
 1401 for Windows, the Mac app and the NVIDIA driver, all 3.2. For macOS 26 and earlier. The driver's changes are in its own changelog.
 - Making the stick: everything is downloaded to the PC first and the stick is erased last, the stick's capacity and writes are tested before anything is erased, and a stick that comes back under a new disk number is found again.

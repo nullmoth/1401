@@ -140,14 +140,13 @@ class FixesFromTheReplay(unittest.TestCase):
                                     "PCI Path": "PciRoot(0x0)/Pci(0x1c,0x0)/Pci(0x0,0x0)"})
         self.assertTrue(any("10EC-C82F" in n and "NOT in this build" in n for n in r["notices"]))
 
-    def test_wifi7_be200_gets_the_community_driver_note_not_in_the_build(self):
-        # 3.2 lists a community driver for the BE200 (AirportItlwm FIX31), so the card is no longer "no driver anywhere":
-        # the note names that driver and says it is not in this build
-        r = self.run_one("Network", {"name": "Intel(R) Wi-Fi 7 BE200 320MHz", "Device ID": "8086-272B", "Bus Type": "PCI",
+    def test_a_card_with_no_driver_anywhere_gets_a_plain_note_with_what_to_use(self):
+        # BE200 was this card until a community driver for it was catalogued (WIF-W1); MT7925 has none anywhere
+        r = self.run_one("Network", {"name": "MediaTek Wi-Fi 7 MT7925", "Device ID": "14C3-7925", "Bus Type": "PCI",
                                     "Subsystem ID": "00000000", "PCI Path": "PciRoot(0x0)/Pci(0x1c,0x0)/Pci(0x0,0x0)"})
-        note = next(n for n in r["notices"] if "BE200" in n and "\n" not in n)
-        self.assertIn("community driver", note)
-        self.assertIn("NOT in this build", note)
+        note = next(n for n in r["notices"] if "MT7925" in n and "\n" not in n)
+        self.assertIn("no macOS driver", note)
+        self.assertIn("Ethernet", note)
 
     def test_three_bare_press_enter_prompts_in_a_row_are_not_a_loop(self):
         from p1401 import engine

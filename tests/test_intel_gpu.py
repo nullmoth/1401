@@ -3,11 +3,16 @@ covers. A Tiger Lake laptop (1135G7, Iris Xe) built with no word on what its gra
 already drives must get nothing new. No network."""
 import os
 import re
+import sys
 import unittest
 
 from p1401 import engine, intel_gpu
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The GPU pass imports the engine's Scripts package; run alone (or first) this module must put it on the path itself,
+# as tests/test_amd_rdna4.py does, or the BuildNotice arms fail with "No module named 'Scripts'".
+if engine.UPSTREAM not in sys.path:
+    sys.path.insert(0, engine.UPSTREAM)
 
 
 class FakeChecker:
@@ -83,6 +88,101 @@ class SameListAsTheMacApp(unittest.TestCase):
     def test_the_setup_script_list_is_the_same(self):
         ids = self.ids_in("mac/Resources/nullmoth-setup.sh", r'case " (9A40 [0-9A-F ]*) " in')
         self.assertEqual(sorted(ids), sorted(intel_gpu.WHATEVERXE_IDS))
+
+
+# The kext and the graphics package are released as pairs and must be updated together (each CHANGELOG says
+# "Use with ..."): WhateverXe 0.8.7 <-> WhateverXe Graphics 0.4.6.
+PAIRS = {"0.8.7": "0.4.6"}
+
+
+def pair_problem(s):
+    """None when the setup text pins exactly one kext and one package and they are a released pair, else the reason."""
+    kext = re.findall(r"WhateverXe/releases/download/([0-9.]+)/WhateverXe-\1-RELEASE\.zip [0-9a-f]{64}", s)
+    pkg = re.findall(r"WhateverXe-Graphics/releases/download/v([0-9.]+)/WhateverXe-Graphics-\1\.pkg", s)
+    if len(kext) != 1 or len(pkg) != 1:
+        return "expected one kext pin and one package pin, found %r / %r" % (kext, pkg)
+    if not re.search(r"XPKG_SHA=[0-9a-f]{64}\n", s):
+        return "the package has no SHA-256 pin"
+    if PAIRS.get(kext[0]) != pkg[0]:
+        return "WhateverXe %s is not released with Graphics %s" % (kext[0], pkg[0])
+    return None
+
+
+class PinnedAsAPair(unittest.TestCase):
+    def setup_text(self):
+        with open(os.path.join(ROOT, "mac/Resources/nullmoth-setup.sh"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_the_setup_pins_a_kext_and_package_that_belong_together(self):
+        self.assertIsNone(pair_problem(self.setup_text()))
+
+    def test_negative_a_mismatched_pair_is_caught(self):
+        # the arm above must be able to fire: the 0.8.0 kext beside the 0.4.6 package is not a pair
+        s = self.setup_text().replace("download/0.8.7/WhateverXe-0.8.7-RELEASE.zip", "download/0.8.0/WhateverXe-0.8.0-RELEASE.zip")
+        self.assertIn("is not released with", pair_problem(s) or "")
+
+    def test_the_comment_versions_follow_the_pin(self):
+        s = self.setup_text()
+        pinned = re.search(r"WhateverXe/releases/download/([0-9.]+)/", s).group(1)
+        self.assertEqual(set(re.findall(r"WhateverXe ([0-9]+\.[0-9]+\.[0-9]+) (?:selects|runs)", s)), {pinned})
+
+
+class BuildPins(unittest.TestCase):
+    """The engine selects WhateverXe + the modified AMFIPass on its own for these IDs; the bytes must be the pinned pair."""
+
+    def setUp(self):
+        from Scripts.datasets import kext_data  # noqa: PLC0415 - the engine path is on sys.path (top of this module)
+        self.kd = kext_data
+        intel_gpu.pin_build_kexts()
+
+    def test_the_engine_fetches_the_pinned_whateverxe_not_the_newest_release(self):
+        k = self.kd.kexts[self.kd.kext_index_by_name["WhateverXe"]]
+        self.assertEqual(k.download_info, {"url": intel_gpu.BUILD_KEXT["url"], "sha256": intel_gpu.BUILD_KEXT["sha256"]})
+
+    def test_the_amfipass_build_is_a_commit_and_a_sha_not_a_branch(self):
+        info = self.kd.AMFIPassModDownloadInfo
+        self.assertNotIn("refs/heads", info["url"])
+        self.assertEqual(info["sha256"], intel_gpu.BUILD_AMFIPASS["sha256"])
+        from Scripts import kext_maestro  # noqa: PLC0415 - gathering_files reads it through this reference
+        self.assertIs(kext_maestro.kext_data.AMFIPassModDownloadInfo, info)
+
+    def test_pinning_twice_changes_nothing(self):
+        before = (dict(self.kd.AMFIPassModDownloadInfo),
+                  self.kd.kexts[self.kd.kext_index_by_name["WhateverXe"]].download_info)
+        intel_gpu.pin_build_kexts()
+        self.assertEqual(before, (dict(self.kd.AMFIPassModDownloadInfo),
+                                  self.kd.kexts[self.kd.kext_index_by_name["WhateverXe"]].download_info))
+
+    def test_the_build_and_the_mac_app_pin_the_same_bytes(self):
+        with open(os.path.join(ROOT, "mac/Resources/nullmoth-setup.sh"), encoding="utf-8") as fh:
+            s = fh.read()
+        self.assertIn("%s %s" % (intel_gpu.BUILD_KEXT["url"], intel_gpu.BUILD_KEXT["sha256"]), s)
+        self.assertIn("XAMFI_SHA=%s" % intel_gpu.BUILD_AMFIPASS["sha256"], s)
+        xg = re.search(r"XG=([0-9a-f]{40})", s).group(1)
+        self.assertIn(xg, intel_gpu.BUILD_AMFIPASS["url"])
+        self.assertEqual(PAIRS.get(intel_gpu.BUILD_KEXT["version"]),
+                         re.search(r"WhateverXe-Graphics-([0-9.]+)\.pkg", s).group(1))
+
+    def test_a_mirrored_copy_would_be_byte_identical(self):
+        from p1401 import mirror  # noqa: PLC0415
+        for pin in (intel_gpu.BUILD_KEXT, intel_gpu.BUILD_AMFIPASS):
+            e = mirror.entries().get(pin["url"])
+            if e is not None:
+                self.assertEqual((e["sha256"], e["size"]), (pin["sha256"], pin["size"]))
+            else:
+                self.assertTrue(pin["url"].startswith("https://github.com/b00t0x/"), pin["url"])
+
+
+class NoticeIsHonest(unittest.TestCase):
+    def test_the_whateverxe_notice_excludes_macos_27_and_says_untested(self):
+        n = intel_gpu.note("Intel(R) Iris(R) Xe Graphics", intel("9A49"))
+        self.assertIn("not macOS 27", n)
+        self.assertIn("NullMoth has not tested", n)
+
+    def test_rocket_lake_and_meteor_lake_are_not_offered_whateverxe(self):
+        # WhateverXe 0.8.7 lists Rocket Lake as needing more display work and Xe-LPG as not planned
+        for did in ("4C8A", "4C8B", "4C90", "7D55", "7D45", "7DD5", "7D67"):
+            self.assertEqual(intel_gpu.classify(intel(did))[1], intel_gpu.NO_DRIVER, did)
 
 
 class BuildNotice(unittest.TestCase):

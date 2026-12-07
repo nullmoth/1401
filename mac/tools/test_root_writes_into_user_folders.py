@@ -28,7 +28,7 @@ def arm(name, ok, detail=""):
 
 # 1. the output redirect and chown, run for real against a symlink planted where output.txt goes
 priv = (MAC / "Sources/Privileged.swift").read_text()
-m = re.search(r'let shell = "(.*?)"\n', priv)
+m = re.search(r'let body = "(.*?)"\n', priv)
 arm("Privileged.swift has the root shell template", bool(m))
 if m:
     tmpl = m.group(1).replace('\\"', '"').replace("\\\\", "\\")
@@ -40,8 +40,8 @@ if m:
         os.symlink(victim, out / "output.txt")
         q = lambda s: "'" + s.replace("'", "'\\''") + "'"   # noqa: E731  (the same quoting as the Swift)
         shell = (tmpl.replace("\\(command)", "echo planted-by-root")
-                 .replace("\\(q(out.path))", q(str(out / "output.txt")))
-                 .replace("\\(getuid())", str(os.getuid())))
+                 .replace("\\(q(outPath))", q(str(out / "output.txt")))
+                 .replace("\\(uid)", str(os.getuid())))
         subprocess.run(["/bin/sh", "-c", shell], capture_output=True)
         arm("a symlink at output.txt is not written through (the link's target keeps its bytes)",
             victim.read_text() == "untouched\n", victim.read_text().strip())

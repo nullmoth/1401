@@ -13,7 +13,7 @@ import os
 import plistlib
 import re
 
-from . import audio_fallback, nullmoth, utbmap
+from . import amd_gpu, audio_fallback, nullmoth, utbmap
 
 BOOT = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
 SIP_ON = bytes(4)
@@ -262,6 +262,25 @@ def _mark_ethernet_built_in(cfg, network):
         if entry.get("built-in") != b"\x01":
             entry["built-in"] = b"\x01"
             done.append(p["PCI Path"])
+    return done
+
+
+def _apply_amd_spoof(cfg, gpus, darwin, disabled=()):
+    """Writes the device-id spoof Dortania prescribes for an AMD card Apple's driver does not match (amd_gpu.spoof_plan holds
+    every condition: macOS 15 only, no NVIDIA card in the scan, never next to a real card with the target id). A card
+    the user turned off (`disabled`, result.disabled_devices) is skipped.
+    Returns [(pci_path, old_id, new_id)] for the entries written; a second run writes nothing."""
+    plan = [row for row in amd_gpu.spoof_plan(gpus, darwin) if not nullmoth.gpu_disabled(row[0], row[1], disabled)]
+    if not plan:
+        return []                  # touch nothing: a config with no spoof must stay byte-identical to what it was
+    props = cfg.setdefault("DeviceProperties", {}).setdefault("Add", {})
+    done = []
+    for _name, g, old, new in plan:
+        entry = props.setdefault(g["PCI Path"], {})
+        want = new.to_bytes(2, "little") + b"\x00\x00"        # a 4-byte little-endian device-id, as WhateverGreen read it
+        if entry.get("device-id") != want:
+            entry["device-id"] = want
+            done.append((g["PCI Path"], "%04X" % old, "%04X" % new))
     return done
 
 
@@ -599,6 +618,12 @@ def apply(config_path, result, policy):
         change("ethernet-built-in", ", ".join(eth_marked) + " not marked built-in", "built-in = 01",
                "macOS makes only a built-in Ethernet controller en0, which Apple ID sign-in counts accounts by")
 
+    # An AMD card Apple's driver does not match by id (Lexa RX 540/550) gets the sibling's id (GPU-G4).
+    for path, old, new in _apply_amd_spoof(cfg, (result.hardware or {}).get("GPU") or {}, _darwin(result.macos_version),
+                                            result.disabled_devices):
+        change("amd-device-id-spoof", f"{path} device-id {old}", f"device-id {new}",
+               "Dortania prescribes this id for the card so Apple's AMD driver attaches; macOS 15 only until a macOS 26 report shows Metal")
+
     # Coffee Lake-H laptops (i5-9300H, i7-9750H on HM370: two Legion Y7000 and an OMEN, GTX 1650 and 1660 Ti, no
     # Resizable BAR; driver issues #328, #451) panicked seven times with "vm_page_validate_no_references: page
     # 0x1000c8000 is referenced", always the same physical page, from different processes, on 2.4 to 2.6. No NVIDIA mapping
@@ -671,6 +696,27 @@ def apply(config_path, result, policy):
         cfg["UEFI"]["Quirks"]["ResizeGpuBars"] = -1
         change("nullmoth-installer-bar", "", "ResizeAppleGpuBars=0", "keeps the installer's screen alive on a Resizable BAR NVIDIA card")
 
+    # 3a. AMDRadeonRDNA4 (RX 9070, amd_rdna4): its author's EFI rules (efi.sh, release 0.5.0). A VRAM BAR above 1 GiB gets no
+    # address from macOS, so ResizeAppleGpuBars outside 0-10 leaves a Resizable BAR card without a desktop; the kexts that
+    # also claim the card go off; AMFI must let its unsigned Metal bundle load unless AMFIPass is on.
+    kadd = cfg["Kernel"]["Add"]
+    rdna4 = any(k.get("BundlePath") == "AMDRadeonRDNA4.kext" and k.get("Enabled") for k in kadd)
+    if rdna4:
+        q = cfg["Booter"]["Quirks"]
+        bar = q.get("ResizeAppleGpuBars", -1)
+        if not (isinstance(bar, int) and 0 <= bar <= 10):
+            q["ResizeAppleGpuBars"] = 10
+            change("rdna4-bar", str(bar), "ResizeAppleGpuBars=10", "AMDRadeonRDNA4: a VRAM BAR above 1 GiB gets no address in macOS (its efi.sh)")
+        for k in kadd:
+            if k.get("BundlePath") in ("WhateverGreen.kext", "NootRX.kext", "RDNA4FB.kext", "Navi48Bringup.kext") and k.get("Enabled"):
+                k["Enabled"] = False
+                change("rdna4-claimers-off", k["BundlePath"], "Enabled=False", "AMDRadeonRDNA4 drives the card; a second driver claiming it is turned off (its efi.sh)")
+        amfipass = any(k.get("BundlePath") == "AMFIPass.kext" and k.get("Enabled") for k in kadd)
+        bargs = (nv.get("boot-args") or "").split()
+        if not amfipass and "amfi_get_out_of_my_way=0x1" not in bargs:
+            nv["boot-args"] = " ".join(bargs + ["amfi_get_out_of_my_way=0x1"])
+            change("rdna4-amfi", "", "amfi_get_out_of_my_way=0x1", "AMDRadeonRDNA4's Metal bundle is not Apple-signed (its README)")
+
     # 3b. macOS 15 and a codec with no AppleALC layout: NMXAudio is the audio fallback (boot-arg only; see audio_fallback).
     audio_fallback.apply(cfg, result.hardware, enabled, _darwin(result.macos_version)[0], change)
 
@@ -681,6 +727,8 @@ def apply(config_path, result, policy):
         want, why = nv.get("csr-active-config"), "OCLP root patches need SIP lowered (the user was told, and chose it)"
     elif voodoo:
         want, why = SIP_VOODOOHDA, "VoodooHDA on Tahoe loads from /Library/Extensions (Dortania: csr 03000000)"
+    elif rdna4:
+        want, why = SIP_VOODOOHDA, "AMDRadeonRDNA4's Metal bundle lives in /Library/GPUBundles (its README: csr 03000000)"
     else:
         want, why = SIP_ON, "nothing this machine uses needs SIP lowered"
     if not driver and nv.get("csr-active-config") != want:

@@ -36,6 +36,9 @@ namespace A1401
             { "Something went wrong? Scan for logs and send them", "出问题了？扫描日志并发送" },
             { "Update the NVIDIA driver (newest release, here and on your 1401 stick)", "更新 NVIDIA 驱动（最新版本，同时更新此处和你的 1401 启动盘）" },
             { "Built your own EFI? Check it (and fix it) with the same rules 1401 uses", "自己搭过 EFI？用 1401 相同的规则检查（并修复）" },
+            { "Make the macOS {0} installer stick with this EFI instead of one 1401 builds?", "用这个 EFI 制作 macOS {0} 安装 U 盘，而不是使用 1401 生成的 EFI？" },
+            { "Could not copy your EFI ({0}). Nothing was changed.", "无法复制你的 EFI（{0}）。没有做任何更改。" },
+            { "macOS {0} with your own EFI from {1}, checked by 1401.", "macOS {0}，使用你自己的 EFI（来自 {1}），已由 1401 检查。" },
             { "Review firmware prerequisites", "查看固件前置条件" },
 
             // --- introduction ---

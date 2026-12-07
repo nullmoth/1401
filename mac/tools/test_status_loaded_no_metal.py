@@ -17,7 +17,8 @@ const fs = require('fs'), vm = require('vm');
 const elements = new Map();
 function element(id) {
   if (!elements.has(id)) elements.set(id, {textContent:'', innerHTML:'', disabled:false, hidden:false, value:'auto',
-    options:[], classList:{toggle(){}}, insertAdjacentHTML(_w, t){this.innerHTML += t;}, querySelectorAll(){return [];}});
+    options:[], classList:{toggle(){}}, insertAdjacentHTML(_w, t){this.innerHTML += t;}, querySelectorAll(){return [];},
+    closest(){return element(id + ':closest');}});
   return elements.get(id);
 }
 const context = {document:{getElementById:element, querySelectorAll(){return [];}},
