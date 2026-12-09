@@ -746,7 +746,6 @@ def write(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, 
 
 def _write_erased(disk, efi_build_dir, recovery_info, allow_large=False, progress=None, machine_profile=None, erase_os=False,
                   opt_in=None):
-    from . import apple  # noqa: PLC0415
     ok, why = eligible(disk, allow_large)
     if not ok:
         raise UsbError("refusing: " + "; ".join(why))
@@ -1233,6 +1232,18 @@ def refind(disks, uid, size, name):
     return hit[0] if len(hit) == 1 else None
 
 
+def same_stick_loosely(disk, uid, size, name):
+    """The disk at the picked number is still the picked stick: the same id, or the same model with a size within 3%
+    (the window and this list read sizes from different Windows classes, and they differ by a cylinder or more). A
+    different model, or a disk of a different size, never passes."""
+    uid = (uid or "").strip()
+    if uid and (disk.get("UniqueId") or "").strip() == uid:
+        return True
+    have, want = int(disk.get("Size") or 0), int(size or 0)
+    return bool((name or "").strip() and (disk.get("FriendlyName") or "").strip().lower() == name.strip().lower()
+                and want > 0 and abs(have - want) <= want * 0.03)
+
+
 def find_stick_again(ident, list_fn=None, sleep=time.sleep, waits=(2, 2)):
     """The stick by what it is (id, size, model) when the number it was picked under is gone. Windows may still be
     enumerating after a re-plug, so the disk list is read up to three times, 2 s apart. None unless exactly one disk matches;
@@ -1259,11 +1270,38 @@ def repair_offline(disk, ps=None, list_fn=None):
     return disk
 
 
+def _folder_files(folder):
+    """File names directly in a folder, [] when it cannot be read; only used to word a stop message."""
+    try:
+        return sorted(os.listdir(folder))[:50]
+    except OSError:
+        return []
+
+
+def refused_stop_text(rec, full_pkg, rec_files):
+    """The stop for Apple's recovery server answering HTTP 403. 31 uploads (12-02..12-08) ended here, 7 of them with the full
+    installer already downloaded: that package does not replace the small recovery image (the stick boots from it), so the
+    write still asks osrecovery, and the old text never said so. 3 more pointed --recovery-dir at a gibMacOS folder that
+    held InstallAssistant files and no BaseSystem.chunklist, which local_image() skips silently. Say which case this is."""
+    t = "STOP Apple's recovery server refused this network (HTTP 403). "
+    if full_pkg:
+        t += ("The full macOS installer you downloaded is not enough on its own: the stick starts from Apple's small recovery "
+              "image (under 1 GB), and that is the part this network is refused. Connect through a VPN or a phone hotspot "
+              "for this one step and press Next again (the full installer is not downloaded again), or ")
+    else:
+        t += "Connect through a VPN or another network and press Next again, or "
+    t += (f"put BaseSystem.dmg and BaseSystem.chunklist (macrecovery on any computer) into {rec} and press Next again.")
+    if rec_files and not any(n.lower().endswith(".chunklist") for n in rec_files):
+        t += (f" {rec} has files in it but no .chunklist, so none of them was used (an InstallAssistant.pkg or a macOS "
+              "installer download is not a recovery image).")
+    return t
+
+
 def cli_write(argv):
     """write <disk number> <EFI build dir> <darwin major> [--driver <tar.gz>] [--extra <file>]... [--profile <Report.json>] [--allow-large]
     [--arm-apps]
     The Windows app's write step. Every line printed is "STEP|OK|PROGRESS|STOP ..." so the window can show it."""
-    from . import apple, nullmoth, netsupport  # noqa: PLC0415
+    from . import apple, netsupport  # noqa: PLC0415
     num, efi, darwin = int(argv[0]), argv[1], int(argv[2])
     from . import legacy  # noqa: PLC0415
     older = legacy.read_marker(efi)
@@ -1283,7 +1321,14 @@ def cli_write(argv):
         if found is not None and int(found.get("Number", -1)) != num:
             print(f"OK the stick is disk {found.get('Number')} now (it was disk {num} when it was picked)")
             num = int(found["Number"])
-        disk = found
+        # 3.1-3.3 write logs (22 stops, 12-02..12-08): refind() names no disk when this list spells the stick differently
+        # from the window's (a bridge's bus type, another id form, a slightly different size), and the next line used to
+        # throw away the disk that still sat at the picked number - "disk 3 is gone" with disk 3 listed. That disk stays
+        # when it is the same stick by its own id, or by model and size within a few percent.
+        if found is not None:
+            disk = found
+        elif disk is not None and not same_stick_loosely(disk, *ident):
+            disk = None
     if not disks:
         # 2.4.3 write logs (10-19..21, 36 PCs): every "DISK-RENUMBERED" stop followed "Windows lists 0 disk(s)" - not even
         # the disk Windows runs from - after Get-Disk, MSFT_Disk and the storage-provider repair all came back empty and
@@ -1301,6 +1346,19 @@ def cli_write(argv):
         if again is not None:
             print(f"OK the stick is disk {again.get('Number')} now (it was disk {num} when it was picked)", flush=True)
             num, disk = int(again["Number"]), again
+    if not disk and any(ident):
+        # Get-Disk and MSFT_Disk can miss a stick the window listed through Win32_DiskDrive (a USB-SATA or UASP bridge:
+        # 13 of the 22 stops printed "USB: none"). Ask classic WMI the way the window did and follow the stick there; the
+        # ids match exactly because the window's id for such a stick IS its WMI device path.
+        try:
+            via_wmi = refind(_wmi_disks(), *ident)
+        except Exception as e:  # noqa: BLE001 - a diagnostic route must not hide the stop below
+            print(f"WARN the WMI disk list is unavailable: {type(e).__name__}: {str(e)[:120]}", flush=True)
+            via_wmi = None
+        if via_wmi is not None:
+            print(f"OK the stick is disk {via_wmi.get('Number')} in Windows' classic disk list (it was disk {num} when it was picked)",
+                  flush=True)
+            num, disk = int(via_wmi["Number"]), via_wmi
     if not disk:
         # The number came from the window's list, and Windows hands USB sticks new numbers (after an earlier attempt, or a
         # re-plug). 2.0.2 blamed the stick here, before anything was written, and users retried the same stale number
@@ -1309,7 +1367,9 @@ def cli_write(argv):
         # log shows whether the stick came back under another number or was not listed at all.
         usb = [f"{d.get('Number')}: {d.get('FriendlyName') or '?'} {int(d.get('Size') or 0) / GiB:.1f} GiB"
                for d in disks if d.get("BusType") == "USB"]
-        print(f"OK Windows lists {len(disks)} disk(s) now; USB: {', '.join(usb) or 'none'}")
+        others = [f"{d.get('Number')}: {d.get('FriendlyName') or '?'} {int(d.get('Size') or 0) / GiB:.1f} GiB ({d.get('BusType')})"
+                  for d in disks if d.get("BusType") != "USB"]
+        print(f"OK Windows lists {len(disks)} disk(s) now; USB: {', '.join(usb) or 'none'}; other buses: {', '.join(others) or 'none'}")
         print(f"STOP 1401-DISK-RENUMBERED: Windows gave the stick a new disk number after it was picked (disk {num} is gone). "
               "Nothing was erased. The list of disks was reloaded: pick the stick again and press Write."); return 1
     disk = repair_offline(disk)
@@ -1344,9 +1404,7 @@ def cli_write(argv):
             info = apple.image_info(darwin)
         except apple.AppleError as e:
             if "403" in str(e):
-                print(f"STOP Apple's recovery server refused this network (HTTP 403). Connect through a VPN or another "
-                      f"network and press Next again, or put BaseSystem.dmg and BaseSystem.chunklist (macrecovery on any "
-                      f"computer) into {rec} and press Next again.", flush=True)
+                print(refused_stop_text(rec, (opt("--full-installer") or [""])[0], _folder_files(rec)), flush=True)
                 return 1
             raise
         print(f"OK {info['name']} ({info['product']})", flush=True)
@@ -1413,7 +1471,10 @@ def cli_write(argv):
             print(f"STOP 1401-FULL-INSTALLER: {e}", flush=True)
             print(f"OK the first partition is a working online installer at {root}; only the full installer is missing", flush=True)
             return 1
-        print(f"OK the full macOS installer is on the stick ({fullinstaller.LABEL}); see README.txt there", flush=True)
+        print(f"OK the full macOS installer is on the stick ({fullinstaller.LABEL}). In Recovery, erase a disk as APFS in Disk "
+              f"Utility, then in Utilities > Terminal run these two lines (Recovery does not mount that partition itself): "
+              f"{fullinstaller.MOUNT_LINE}   then   bash /Volumes/{fullinstaller.LABEL}/{fullinstaller.SCRIPT_NAME} \"Macintosh HD\"",
+              flush=True)
     print(f"OK the stick is ready at {root}" + (" (NVIDIA driver included)" if res.get("nullmoth") else ""), flush=True)
     return 0
 

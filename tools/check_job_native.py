@@ -1,6 +1,5 @@
 """Prove the owned kill-on-close worker also terminates a real descendant on Windows."""
 import ctypes
-import importlib.util
 import json
 from pathlib import Path
 import subprocess

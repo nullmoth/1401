@@ -49,7 +49,7 @@
 <p id="efirow" hidden>The startup partition could not be confirmed. Select the OpenCore partition this Mac started from: <select id="efi"></select> <button type="button" class="b" id="cfgpick">Choose the config.plist file myself...</button></p>
 </div>
 
-<div id="logwrap" class="pane card" hidden><p class="sh">What 1401 is doing</p><pre id="log" aria-live="polite"></pre>
+<div id="logwrap" class="pane card" hidden><p class="sh">What 1401 is doing</p><p class="small" id="runstat" aria-live="polite"></p><pre id="log" aria-live="polite"></pre>
 <p class="small"><a href="#" id="logs">Open the log folder</a></p></div>
 
 <div class="pane card"><p class="sh">Updates</p>
@@ -194,7 +194,7 @@
 <div class="pane card"><p class="sh">Send logs</p>
 <p>1401 sends what it did, the driver's state, crash reports, OpenCore's startup logs and a numeric device map, with names, serial numbers and addresses removed. You get a report ID to post in the NullMoth Discord.</p>
 <p class="small">If the driver could not translate a shader, up to 24 of those shaders (at most 4 MB, from the apps you ran) are attached so the failure can be reproduced. They are sent only when you press the button. To stop the driver keeping them, create the empty file /Library/GPUBundles/nvmtl/no-failed-air.</p>
-<p class="row"><button type="button" class="b go" id="sl">Send logs to NullMoth</button> <button type="button" class="b" id="fl">Record the flicker</button></p>
+<p class="row"><button type="button" class="b go" id="sl">Send logs to NullMoth</button> <button type="button" class="b" id="fl">Record the flicker</button> <button type="button" class="b" id="clr">Clear old reports</button></p>
 <p class="small">Record the flicker: press it while the screen flickers. 1401 records 20 seconds of how the driver puts frames on the display and sends it with your logs.</p>
 <p id="slr"></p></div>
 <div class="pane card"><p class="sh">Crash report</p>

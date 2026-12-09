@@ -307,7 +307,7 @@ class Security(unittest.TestCase):
         self.assertFalse(bound); self.assertTrue(missing)
     def test_uncontained_or_nonallowlisted_bios_query_does_not_start(self):
         from p1401 import job_guard
-        with patch.object(job_guard, 'ready', return_value=False), patch.object(fwres.subprocess, 'Popen', side_effect=AssertionError('launch')):
+        with patch.object(job_guard, 'ready', return_value=False), patch.object(subprocess, 'Popen', side_effect=AssertionError('launch')):
             self.assertIn('containment', fwres.powershell_cim(*fwres.PROVIDERS[0][1:3], ['CurrentSetting'])[1])
             self.assertIn('allow-list', fwres.powershell_cim('untrusted', 'untrusted', ['untrusted'])[1])
     def test_arbitrary_exception_text_is_never_retained(self):

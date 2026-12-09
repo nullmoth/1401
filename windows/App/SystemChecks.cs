@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
@@ -20,6 +21,16 @@ namespace A1401
 
     static class SystemChecks
     {
+        // (name, full name) of each local account, for report redaction (DurableReport.PersonalNames)
+        internal static List<string[]> LocalAccounts()
+        {
+            var found = new List<string[]>();
+            using (var q = new ManagementObjectSearcher("SELECT Name, FullName FROM Win32_UserAccount WHERE LocalAccount=True"))
+                foreach (ManagementObject o in q.Get())
+                    found.Add(new[] { o["Name"] as string, o["FullName"] as string });
+            return found;
+        }
+
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool GetFirmwareType(out uint firmwareType);
 

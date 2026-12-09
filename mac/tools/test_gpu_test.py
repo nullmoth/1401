@@ -203,8 +203,10 @@ _ver = re.search(r"^## (\d+)\.(\d+)", (DRV / "CHANGELOG.md").read_text(), re.M)
 _carries_audio = bool(_ver) and (int(_ver.group(1)), int(_ver.group(2))) >= (2, 7)
 # from 2.9 the package also carries the hybrid laptop panel drivers the app can install, and removes them too
 _carries_panel = bool(_ver) and (int(_ver.group(1)), int(_ver.group(2))) >= (2, 9)
+# from 3.3 it also carries NMTrustList, which the uninstaller removes with the rest
+_carries_trust = bool(_ver) and (int(_ver.group(1)), int(_ver.group(2))) >= (3, 3)
 _kexts = ('KEXTS="NVRM NVAccel NVRMFB NVRMAGDC NVPrimarySelector' + (' NMXAudio' if _carries_audio else '')
-          + (' NMIntelFB NMGopFB' if _carries_panel else '') + '";')
+          + (' NMIntelFB NMGopFB' if _carries_panel else '') + (' NMTrustList' if _carries_trust else '') + '";')
 arm("the NVIDIA uninstaller removes the NVIDIA driver (and, from 2.7, the audio driver it carries) only",
     _kexts in unin and "NMXGPU" not in unin and "/Library/NullMoth/npu" not in unin,
     f"driver {_ver.group(0)[3:] if _ver else '?'}: expects {'with' if _carries_audio else 'without'} NMXAudio")

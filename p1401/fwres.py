@@ -20,10 +20,7 @@ import ctypes
 import json
 import os
 import re
-import subprocess
-import sys
 import base64
-import threading
 import time
 
 from . import devicemap as dm
@@ -358,7 +355,7 @@ def _cim_script(namespace, cls, props):
 
 def powershell_cim(namespace, cls, props, timeout=PS_TIMEOUT):
     """Read-only fixed vendor query, from a pinned actual system path in the disposable worker's job."""
-    from . import hwcapture, job_guard
+    from . import job_guard
     allowed = any(namespace == ns and cls == classname and props == [name] + ([value] if value else [])
                   for _, ns, classname, name, value in PROVIDERS)
     if not allowed: return None, "query is outside the documented provider allow-list"

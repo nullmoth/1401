@@ -4,7 +4,6 @@ import os
 import pathlib
 import platform
 import plistlib
-import subprocess
 import tempfile
 import unittest
 import zipfile

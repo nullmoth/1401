@@ -6,11 +6,12 @@ unstable sort left. The EFI scan writes a line per partition so a report with no
 usage: test_send_logs_selection.py [Sources dir]   (the selection arms compile Swift: a Mac with Xcode)"""
 import re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
+import sys as _sys, pathlib as _pl; _sys.path.insert(0, str(_pl.Path(__file__).resolve().parents[2] / "mac" / "tools")); from mac_source import read_swift  # noqa: E402,E401
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = Path(sys.argv.pop(1)) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else ROOT / "Sources"
 QUEUE = (SRC / "ReportQueue.swift").read_text()
-MAIN = (SRC / "main.swift").read_text()
+MAIN = read_swift(SRC / "main.swift")
 SETUP = (ROOT / "Resources/nullmoth-setup.sh").read_text()
 
 
@@ -29,8 +30,9 @@ class Selection(unittest.TestCase):
         self.assertTrue(any(k in "display-flicker-sample.txt" for k in critical_names()))
 
     def test_the_flicker_sample_leads_the_send_order(self):
-        m = re.search(r'let important = \["([^"]+)"', MAIN)
-        self.assertEqual(m.group(1), "display-flicker-sample.txt")
+        # Beta 10: the small findings list goes first, then the flicker sample, ahead of every other file
+        m = re.search(r'let important = \["([^"]+)", "([^"]+)"', MAIN)
+        self.assertEqual((m.group(1), m.group(2)), ("findings.txt", "display-flicker-sample.txt"))
 
     @unittest.skipUnless(shutil.which("xcrun"), "needs Xcode")
     def test_with_twenty_critical_files_the_first_eight_given_are_kept_in_order(self):

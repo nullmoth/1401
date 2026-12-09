@@ -108,11 +108,15 @@ function render(m) {
     $("xebanner").hidden = !(xe && !metalIntel && step); $("xebannertext").textContent = step; }
   $("rdna4card").hidden = !m.gpus.some((g) => g.rdna4);
   // older cards Apple dropped: the kit for the first such GPU, on a macOS that kit is for (setup --gpukit)
-  { const g = m.gpus.find((x) => x.gpukit); const k = g && g.gpukit; const ok = k && (GPUKIT_MACOS[k] || []).includes(m.major);
+  { const g = m.gpus.find((x) => x.gpukit); const k = g && g.gpukit; const on = (m.gpukitsOn || []).includes(k);
+    // a card that already has a Metal device of its own make is driven already (OpenCore Legacy Patcher on a real Mac, or
+    // macOS itself): installing the kit too would put a second copy of the same drivers beside the ones that work
+    const vendorMetal = {"1002": /AMD|Radeon|FirePro/i, "10DE": /NVIDIA|GeForce|Quadro/i, "8086": /Intel|Iris|HD Graphics/i}[g && g.vendor];
+    const driven = !on && !!vendorMetal && (m.metal || []).some((n) => vendorMetal.test(n));
+    const ok = k && !driven && (GPUKIT_MACOS[k] || []).includes(m.major);
     $("gpukitcard").hidden = !ok; gpuKit = ok ? k : "";
     // the one step this Mac's graphics still needs, at the top: one press does the download, build, install and OpenCore
     // settings (setup --gpukit), then a restart
-    const on = (m.gpukitsOn || []).includes(k);
     // No banner for Maxwell / Pascal: that kit is the kernel driver alone (no Metal until the legacy Vulkan driver ships),
     // so there is nothing to gain yet from sending every such card to it. Its card below still offers it.
     $("gkbanner").hidden = !ok || on || k === "legacyrm";
@@ -232,6 +236,13 @@ const NM = {
   on({ event, data }) {
     if (event === "scan") render(data);
     if (event === "lines") data.forEach(logLine);
+    // a privileged run's own lines as they happen, then the whole log when it ends
+    if (event === "live") { $("logwrap").hidden = false; data.forEach(logLine); }
+    if (event === "liveclear") { $("log").textContent = ""; $("runstat").textContent = ""; }
+    if (event === "livestat") {
+      const t = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
+      $("runstat").textContent = `Running for ${t(data.secs)}` + (data.quiet >= 30 ? ` - still working; the last line came ${t(data.quiet)} ago (some steps print nothing for minutes)` : "");
+    }
     if (event === "dl") {
       if (data.state === "progress") {
         // Update driver shows its own line; without this the progress went to step 1 and the update looked stuck.
@@ -442,6 +453,7 @@ $("cf").onclick = () => post({ act: "open", url: "https://buymeacoffee.com/nullm
 // every project 1401 is built on or downloads, with its author and licence
 $("cr").onclick = () => post({ act: "open", url: "https://github.com/nullmoth/1401/blob/main/NOTICE.md" });
 $("sl").onclick = () => { $("sl").disabled = true; $("slr").textContent = "Collecting and sending..."; post({ act: "sendLogs" }); };
+$("clr").onclick = () => { $("clr").disabled = true; post({ act: "clearReports" }); };
 $("fl").onclick = () => { $("sl").disabled = true; $("fl").disabled = true; $("slr").textContent = "Recording the display for 20 seconds, then sending..."; post({ act: "sendLogs", sample: "flicker" }); };
 $("od").onclick = () => post({ act: "optionalDiagnostics" });
 $("dr").onclick = () => post({ act: "importDiagnosticReceipt" });
@@ -528,6 +540,16 @@ NM.on = (m) => {
   if (m.event === "boostStatus") { $("bostr").textContent = m.data.text; return; }
   if (m.event === "tccStatus") { $("tccr").innerHTML = m.data.text ? `<span class="${m.data.ok ? "good" : "warn"}">${esc(m.data.text)}</span>` : ""; return; }
   if (m.event === "gpumapStatus") { $("gpumapr").textContent = m.data.text; if (m.data.done) $("gpumap").disabled = false; return; }
+  if (m.event === "reportsCleared") {
+    const d = m.data;
+    $("clr").disabled = false;
+    $("slr").innerHTML = !d.ok ? `<span class="warn">${esc(d.why || "Nothing was cleared.")}</span>`
+      : `<span class="good">Cleared ${Number(d.local) || 0} saved report(s) on this Mac.</span> ` +
+        (d.server >= 0 ? `nullmothsystems.com deleted ${Number(d.server)} report(s) this Mac sent.`
+                       : `<span class="warn">nullmothsystems.com could not be reached: the reports there are replaced by your next send.</span>`) +
+        " From now on Send logs sends only what is written after this.";
+    return;
+  }
   if (m.event === "logsDone") {
     const d = m.data;
     $("sl").disabled = false; $("fl").disabled = false;

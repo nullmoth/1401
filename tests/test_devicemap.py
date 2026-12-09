@@ -1,6 +1,6 @@
 """devicemap arms (private). Run from a p1401 tree: python3 -m unittest tests.test_devicemap. ABI arms need clang and
 ABI_DIR=<dir holding abi_check.py>; they compile header layouts for x86_64-pc-windows-msvc."""
-import json, os, shutil, subprocess, tempfile, unittest
+import json, unittest
 from p1401 import devicemap as dm
 
 NV = 0x10DE; AMD = 0x1002; INTEL = 0x8086

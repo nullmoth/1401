@@ -9,7 +9,6 @@ checked against Apple's own hashes). One JSON line is printed after "REACH ": st
 """
 import json
 import sys
-import urllib.error
 
 # Apple's full installer is fetched here for macOS 15 (Darwin 24) and 26 (Darwin 25) only
 FULL_INSTALLER_DARWIN = (24, 25)

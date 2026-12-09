@@ -2,7 +2,7 @@
     python3 -m unittest tests.test_devicemap_native
 The stand-in library exports the same C signatures as the Windows DLLs and fake COM objects with the dxgi.h/d3d12.h
 vtable slots, so the real bound exports and COM calls run. Nothing here runs Windows code."""
-import ctypes, json, os, subprocess, sys, tempfile, textwrap, unittest
+import ctypes, json, os, subprocess, sys, tempfile, unittest
 from p1401 import devicemap as dm
 from pathlib import Path
 from unittest.mock import patch

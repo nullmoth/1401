@@ -1,5 +1,5 @@
 from pathlib import Path
-import importlib.util,os,subprocess,unittest,time,json,hashlib
+import importlib.util,subprocess,unittest,time,json,hashlib
 R=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('installer_fixture',R/'tools/test_support_install.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Backup(m.Install):

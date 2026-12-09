@@ -1,6 +1,4 @@
 """Compile and run the production device map and bounded worker without network or driver changes."""
-import argparse
-import json
 from pathlib import Path
 import subprocess
 import tempfile

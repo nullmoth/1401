@@ -1,7 +1,6 @@
 """Saved-report firmware advice stays available without building or changing EFI."""
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys

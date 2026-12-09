@@ -170,7 +170,7 @@ enum DriverSettings {
         case .conf(let text):
             let q = shellQuote
             return "d=$(/usr/bin/dirname \(q(c.confPath))); t=$(/usr/bin/mktemp \"$d/.nvrm610.XXXXXX\") || exit 1; "
-                + "/usr/bin/printf '%s' \(q(text)) > \"$t\" && /bin/chmod 644 \"$t\" && /usr/sbin/chown \(owner) \"$t\" && /bin/mv \"$t\" \(q(c.confPath)) || { /bin/rm -f \"$t\"; exit 1; }"
+                + "/usr/bin/printf '%s' \(q(text)) >| \"$t\" && /bin/chmod 644 \"$t\" && /usr/sbin/chown \(owner) \"$t\" && /bin/mv \"$t\" \(q(c.confPath)) || { /bin/rm -f \"$t\"; exit 1; }"
         }
     }
 }

@@ -2,7 +2,6 @@
 """Intel Xe graphics through WhateverXe (setup --xe): runs the setup's real block on fake OpenCore configs with stubbed
 system tools. On adds WhateverXe after Lilu, the WhateverXe AMFIPass build, WhateverGreen off and SIP >= 0x803; off puts
 the config back exactly; an unsupported GPU, an old macOS, the NMX Intel test driver or a bad download change nothing."""
-import base64
 import hashlib
 import os
 import pathlib

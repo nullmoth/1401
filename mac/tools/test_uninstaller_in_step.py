@@ -34,6 +34,8 @@ else:
     a = app.splitlines()
     diff = [(x, y) for x, y in zip(d, a) if x != y]
     check("same length as the driver's uninstall.sh", len(d) == len(a), f"{len(d)} vs {len(a)}")
-    check("the two differ only in the line that clears state files", len(diff) == 1 and diff[0][0].startswith("rm -rf /Library/NullMoth/kexts")
-          and diff[0][1].startswith("rm -rf /Library/NullMoth/kexts"), str([x[:60] for x, _ in diff]))
+    # identical is in step too; the one difference allowed is the line that clears state files
+    check("the two differ at most in the line that clears state files", not diff or (len(diff) == 1
+          and diff[0][0].startswith("rm -rf /Library/NullMoth/kexts") and diff[0][1].startswith("rm -rf /Library/NullMoth/kexts")),
+          str([x[:60] for x, _ in diff]))
 sys.exit(1 if fails else 0)

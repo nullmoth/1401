@@ -5,8 +5,10 @@ The engine fetched AMD_Vanilla's patches.plist from the head of master, so a bui
 version. The pin is laobamac/AMD_Vanilla commit a174cca8 (2026-03-30): it carries the macOS 26 fixes of AMD-OSX/AMD_Vanilla
 PR 212 (merged 2025-06-27) and PR 215 (the Darwin 25.4 TSC panic, still open upstream; this commit has it). Its patch
 list has no entry for Darwin 27 (every kernel entry has MaxKernel 25.99.99); AMD on macOS 27 stays untested."""
+import gzip
 import hashlib
 import plistlib
+import zlib
 
 from .downloads import DownloadError
 
@@ -23,6 +25,20 @@ def fetch_pinned(fetcher, url, sha256, name):
         raise DownloadError(f'{name} could not be downloaded from its pinned version. '
                             'Rebuild after the dependency is available; the EFI was not completed.')
     data = response.read()
+    # The fetcher asks for "gzip, deflate" and hands back the body as sent; GitHub answers the raw file gzipped, so the
+    # pin was checked against compressed bytes and failed on every network (#212 #214 #216 #218). The pin is of the file.
+    info = response.info() if hasattr(response, "info") else None
+    encoding = ((info.get("Content-Encoding") if info is not None else "") or "").lower()
+    try:
+        if "gzip" in encoding or data[:2] == b"\x1f\x8b":
+            data = gzip.decompress(data)
+        elif "deflate" in encoding:
+            try:
+                data = zlib.decompress(data)
+            except zlib.error:
+                data = zlib.decompress(data, -15)
+    except (OSError, EOFError, zlib.error):
+        raise DownloadError(f'{name} arrived compressed and could not be unpacked; it was not used. Rebuild.') from None
     if hashlib.sha256(data).hexdigest() != sha256:
         raise DownloadError(f'{name} does not match the checked version 1401 pins (SHA-256 differs); it was not used. '
                             'Rebuild on another network.')

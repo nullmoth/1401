@@ -117,7 +117,6 @@ def convert(probe_dir, out_dir):
     dmi, cpu, pci = rep.get("dmi") or {}, rep.get("cpu") or {}, rep.get("pci") or []
     amd = cpu.get("vendor") == "AuthenticAMD"
     board = " ".join(x for x in (dmi.get("board_vendor"), dmi.get("board_name")) if x)
-    m = (AMD_CHIPSET if amd else INTEL_CHIPSET).search(dmi.get("board_name") or "")
     by_class = lambda pre: [d for d in pci if (d.get("class") or "").startswith(pre)]  # noqa: E731
 
     gpus = []

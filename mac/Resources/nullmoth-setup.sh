@@ -57,6 +57,14 @@ step() { echo "STEP $*"; }; ok() { echo "OK $*"; }; note() { echo "NOTE $*"; }
 KT=""
 cleanup() { for d in $MOUNTED; do diskutil unmount "$d" >/dev/null 2>&1; done; [ -n "$T" ] && rm -rf "$T"; [ -n "${KT:-}" ] && rm -rf "$KT"; [ -n "${PKGDIR:-}" ] && rm -rf "$PKGDIR"; [ -n "${TT:-}" ] && rm -rf "$TT"; }
 stop() { echo "STOP $*"; cleanup; echo "RESULT stop"; exit 1; }
+# mirror_fw DIR LIST: fills DIR from NullMoth's mirror, which keeps every listed firmware file under its SHA-256
+# (LIST lines: "<sha256>  <path>"). GitLab and kernel.org rate-limit installs that ask for files one by one (HTTP 429),
+# so upstream is only the fallback for what the mirror lacks. A file that does not match its checksum is removed.
+mirror_fw() {
+  awk '{print $1, $2}' "$2" | xargs -P 4 -n 2 sh -c 'case "$2" in *..*|/*) exit 0;; esac; [ -f "$0/$2" ] && exit 0
+    mkdir -p "$(dirname "$0/$2")" && curl -fsL --connect-timeout 15 --max-time 120 --retry 2 -o "$0/$2" \
+      "https://nullmothsystems.com/mirror/$1" && [ "$(shasum -a 256 "$0/$2" | cut -c1-64)" = "$1" ] || rm -f "$0/$2"' "$1"
+  return 0; }
 [ "$(id -u)" = 0 ] || { [ -n "$COLLECT" ] && [ "$SCOPE" = driver ]; } || { echo "STOP needs administrator rights"; echo "RESULT stop"; exit 1; }
 [ "$UPD" = finish ] && [ ! -f "$ST/update-pending" ] && { echo "RESULT ok"; exit 0; }
 # true when a driver from this package may be installed on macOS "$1" (a full version such as 26.7.1)
@@ -385,6 +393,9 @@ lshow() {  # <seconds> <log show arguments...>
   kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
   return $rc
 }
+# True when less than 5 s of the collection's budget is left: a slow query then says it was not read, instead of
+# printing an empty result that reads as a clean machine.
+budget_gone() { [ -n "${COLLECT_DEADLINE:-}" ] && [ $(( COLLECT_DEADLINE - $(date +%s) )) -lt 5 ]; }
 # The same cap for any other command that can stall on a broken graphics stack (system_profiler, ioreg, kmutil): a
 # collection that waits on one of them past the watcher's limit loses every file after it.
 bounded() {  # <seconds> <command...>
@@ -608,7 +619,7 @@ if [ -n "$COLLECT" ]; then
   mkdir -p "$COLLECT" || { echo "RESULT stop"; exit 1; }
   # The watcher (nullmoth-log-watch) kills the whole collection at 360 s; every bounded command below stops at this
   # deadline instead, so the last file is written whole and the run ends on its own.
-  COLLECT_DEADLINE=$(( $(date +%s) + ${NULLMOTH_COLLECT_BUDGET:-320} ))
+  COLLECT_DEADLINE=$(( $(date +%s) + ${NULLMOTH_COLLECT_BUDGET:-330} ))
   # "Record flicker": 20 s of display timing taken while the user sees the flicker, before anything else runs. The
   # accelerator's zero-copy flip counters and the framebuffer's commit/flip properties every 0.25 s, the driver's
   # kernel messages, WindowServer's CPU and the refresh rate. Flicker never shows on a 60 Hz single-display test Mac,
@@ -723,6 +734,13 @@ if [ -n "$COLLECT" ]; then
     # whether it holds live surfaces, parked ones or a leak without these.
     echo; echo "== video memory"; sysctl -a 2>/dev/null | grep -E '^debug\.(nvrmfb_vram|nvaccel_vm)'
     } > "$COLLECT/driver-state.txt" 2>&1
+  # The whole machine's fast part (nullmoth-probe.sh: devices, ACPI tables, kexts, services, storage, crash reports,
+  # findings) runs before the slow log queries, so a Mac whose log store is slow still sends it.
+  PROBE_OK=""
+  if want full && [ -f "$(dirname "$0")/nullmoth-probe.sh" ]; then
+    # shellcheck source=nullmoth-probe.sh
+    . "$(dirname "$0")/nullmoth-probe.sh" && PROBE_OK=1 && probe_static "$COLLECT"
+  fi
   if [ "$(m27_os_major)" -ge 27 ]; then
     m27_state > "$COLLECT/macos27-state.txt" 2>&1
     m27_bringup_logs > "$COLLECT/macos27-bringup-logs.txt" 2>&1
@@ -776,7 +794,15 @@ if [ -n "$COLLECT" ]; then
           # log show runs past --end (measured 10-10: this file ended in the current boot), so cut at the boot time here;
           # a line without a timestamp belongs to the line above it
           /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] / { keep = ($1 " " substr($2, 1, 8)) < end }
-          keep' | tail -n 8000
+          # Twelve hours of kernel lines ran past the 512 KB a report file may hold: the collector cut the file and warned
+          # "reached its size limit", which users read as "not sent" (issue 39). Keep the newest lines that fit (the end
+          # is how the failed boot ended) and say how many were left out. The unified log holds no per-boot banner to
+          # cut at (measured: no "Darwin Kernel Version" line in the kernel log), so the cut is by size.
+          keep { buf[++n] = $0 }
+          END { s = 1; tot = 0
+                for (i = n; i >= 1; i--) { tot += length(buf[i]) + 1; if (tot > 500000) { s = i + 1; break } }
+                if (s > 1) print "(the first " (s - 1) " lines of this boot are left out: a report file holds at most 512 KB)"
+                for (i = s; i <= n; i++) print buf[i] }'
   } > "$COLLECT/previous-boot-kernel-log.txt" 2>&1
   # Every GPU and the processor, whatever the vendor and age, supported by NullMoth or not (requested broad hardware coverage). The sections above only name NVIDIA; Intel iGPUs (HD to Xe and Arc), Radeon cards and Ryzen iGPUs
   # need the same facts: what macOS bound to them, whether Metal sees them, and what the boot loader injected.
@@ -1001,6 +1027,12 @@ if [ -n "$COLLECT" ]; then
     fa_user_cache=$(getconf DARWIN_USER_CACHE_DIR 2>/dev/null)
     collect_failed_air "$COLLECT" "" "" /Library/GPUBundles/nvmtl/failed-air "${fa_user_cache%/}/nvmtl/failed-air"
   fi
+  # The whole machine (nullmoth-probe.sh): devices, ACPI tables, kext refusals, failed services, every crash report,
+  # the system's errors this start and the starts before, macOS 27's from macOS 26, then findings.txt over all of it.
+  if want full; then
+    if [ -n "$PROBE_OK" ]; then probe_slow "$COLLECT"
+    else echo "(this build has no nullmoth-probe.sh)" > "$COLLECT/findings.txt"; fi
+  fi
   # -h: act on a symbolic link itself, never on what it points at. Without it
   # root followed any link planted in the collection directory and made the
   # target world readable. The directory comes from --collect-logs, so it is
@@ -1199,7 +1231,7 @@ fi
 INSTALL_THEN_PREPARE=0; [ "$UPD" = prepare ] && [ -n "$PKG" ] && INSTALL_THEN_PREPARE=1
 # the app's test-driver switch runs setup without a package; 1.14 sent it through the package check
 # ("STOP package not found:", 4 uploads in the first hour of 1.14), so the switch did not work
-if [ -z "$USBMAP" ] && [ -z "$VERB" ] && [ -z "$EFIREAD" ] && [ -z "${GPUTEST:-}" ] && [ -z "${BACKLIGHT:-}" ] && [ -z "${HIDPI:-}" ] && [ -z "${HYBRID:-}" ] && [ -z "${RYZEN:-}" ] && [ -z "${GPUBOOST:-}" ] && [ -z "${EXPER:-}" ] && [ -z "${GAMEMODE:-}" ] && [ -z "${CODESIGN:-}" ] && [ "${AUTOLOGINOFF:-0}" = 0 ] && { [ -z "$UPD" ] || [ $INSTALL_THEN_PREPARE = 1 ]; }; then
+if [ -z "$USBMAP" ] && [ -z "$VERB" ] && [ -z "$EFIREAD" ] && [ -z "${GPUTEST:-}" ] && [ -z "${BACKLIGHT:-}" ] && [ -z "${HIDPI:-}" ] && [ -z "${HYBRID:-}" ] && [ -z "${RYZEN:-}" ] && [ -z "${GPUBOOST:-}" ] && [ -z "${GPUKIT:-}" ] && [ -z "${RYZENLIM:-}" ] && [ -z "${XE:-}" ] && [ -z "${RDNA4:-}" ] && [ -z "${EXPER:-}" ] && [ -z "${GAMEMODE:-}" ] && [ -z "${CODESIGN:-}" ] && [ "${AUTOLOGINOFF:-0}" = 0 ] && { [ -z "$UPD" ] || [ $INSTALL_THEN_PREPARE = 1 ]; }; then
 # This driver is built for macOS 15 and 26 only and never installs anywhere else, whatever the app's page allowed (the
 # app refuses too, and the kexts refuse to start on any other Darwin).
 driver_os_ok "$(sw_vers -productVersion 2>/dev/null)" || stop "the driver is built for macOS 15 and 26; this Mac runs macOS $(sw_vers -productVersion 2>/dev/null). Nothing was changed"
@@ -2410,8 +2442,11 @@ if [ -n "${GPUTEST:-}" ]; then
     # One archive per folder first: fetching hundreds of files one by one drew HTTP 429 from GitLab and 503 from
     # kernel.org on every try (1.14.1 reports NM-PN3THF98 and five more, an AMD GPU needs ~700 files). Only the listed
     # files are kept from an archive, and every file is still checked against the list below.
+    mirror_fw "$FT" "$FWLIST"
     FA="$FT.arc"
     for d in $FWDIRS; do
+      # a folder the mirror filled completely needs no archive
+      awk -v d="$d" 'index($2,d)==1{print $2}' "$FWLIST" | while IFS= read -r p; do [ -f "$FT/$p" ] || echo x; done | grep -q x || continue
       rm -rf "$FA"; mkdir -p "$FA" || break
       curl -fsSL --retry 4 --retry-delay 5 "https://gitlab.com/kernel-firmware/linux-firmware/-/archive/$COMMIT/linux-firmware-$COMMIT.tar.gz?path=${d%/}" \
         | tar -xzf - -C "$FA" --strip-components 1 2>/dev/null || { note "folder archive for $d not available, fetching its files one by one"; continue; }
@@ -2806,7 +2841,7 @@ elif [ "$UPD" = prepare ]; then
       case "$MODEL" in MacBook*) stop "this Mac is set up as $MODEL, which macOS 26 does not support; make a new EFI with 1401 1.14 (it picks a laptop model macOS 26 runs), then prepare again";; esac
       [ -n "$MK" ] || stop "the OpenCore config sets no Mac model (PlatformInfo); macOS 26 needs MacPro7,1 here - make a new EFI with 1401 1.14"
       # Every section that names the model changes, not only the first: with PlatformInfo.Automatic off, macOS reads the
-      # SMBIOS/DataHub sections, and 1.14.1 changed Generic alone - the Mac stayed iMacPro1,1 (chat 10-12, botn0ught).
+      # SMBIOS/DataHub sections, and 1.14.1 changed Generic alone - the Mac stayed iMacPro1,1 (a user report).
       # Those sections also carry the board ID the installer checks, so it follows the model.
       for k in PlatformInfo.Generic.SystemProductName PlatformInfo.SMBIOS.SystemProductName PlatformInfo.DataHub.SystemProductName; do
         has "$k" || continue

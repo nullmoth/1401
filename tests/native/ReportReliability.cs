@@ -30,6 +30,20 @@ class ReportReliability
         Directory.CreateDirectory(directory);
         try
         {
+            // every part of a full name, any letter case; emails, macOS home paths and Wi-Fi names; hardware words and
+            // short or common words stay
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "Jane Quincy Example", "user" }, { "QuincyHouse5G", "[wifi]" } };
+            foreach (var part in DurableReport.NameParts("Jane Quincy Example")) names[part] = "user";
+            Require(names.ContainsKey("Jane") && names.ContainsKey("Quincy") && names.ContainsKey("Example"));
+            Require(DurableReport.CleanPersonal("signed Jane Quincy Example; JANE's disk; quincy alone; Examples stay", names) == "signed user; user's disk; user alone; Examples stay");
+            Require(DurableReport.CleanPersonal("mail jane.q@example.co.uk image AppleFoo@1.2.3.dylib", names) == "mail [email] image AppleFoo@1.2.3.dylib");
+            var macHome = "/" + "Users" + "/jqexample";   // built at run time: no home path is written in this file
+            Require(DurableReport.CleanPersonal("panic in " + macHome + "/Library/x and /Users/Shared/y", null) == "panic in ~/Library/x and /Users/Shared/y");
+            Require(DurableReport.CleanPersonal("joined QuincyHouse5G; GPU 10de:2d05", names) == "joined [wifi]; GPU 10de:2d05");
+            Require(!DurableReport.NameParts("Al Mac Intel Smith").Contains("Al") && !DurableReport.NameParts("Al Mac Intel Smith").Contains("Mac") && DurableReport.NameParts("Al Mac Intel Smith").Contains("Smith"));
+            Require(DurableReport.CleanPersonal("Manufacturer: Intel\nuser Intel", new Dictionary<string, string> { { "Intel", "user" } }).StartsWith("Manufacturer: Intel"));
+            var wifi = DurableReport.ParseWifiProfiles("Profiles on interface Wi-Fi:\r\n\r\nGroup policy profiles (read only)\r\n---------------------------------\r\n    <None>\r\n\r\nUser profiles\r\n-------------\r\n    All User Profile     : QuincyHouse5G\r\n    Alle Benutzerprofile : Cafe Net\r\n");
+            Require(wifi.Contains("QuincyHouse5G") && wifi.Contains("Cafe Net"));
             Require(DurableReport.CleanIdentity(@"C:\Users\UnitAccount\Logs\x.txt", "UnitAccount", "UnitHost", @"C:\Users\UnitAccount") == @"%USERPROFILE%\Logs\x.txt");
             Require(DurableReport.CleanIdentity(@"C:\\Users\\UnitAccount\\Logs", "UnitAccount", "UnitHost", @"C:\Users\UnitAccount") == @"%USERPROFILE%\\Logs");
             Require(DurableReport.CleanIdentity("User: APPLE\ncom.apple.driver.AppleIntelFramebuffer\nAppleIntelGraphics", "apple", "UnitHost", "") == "User: user\ncom.apple.driver.AppleIntelFramebuffer\nAppleIntelGraphics");

@@ -38,6 +38,16 @@ Most work is in the engine, and the engine's tests need no special hardware.
 
 ## Tests
 
+### Everything: one command
+
+```bash
+tools/test-all.sh            # engine tests, every mac/tools harness, shell syntax, Swift typecheck
+tools/test-all.sh --quick    # engine tests and shell syntax only
+```
+
+The Mac harnesses need a Mac with Xcode. Two inputs are optional and skipped out loud when missing: the driver
+checkout (`NULLMOTH_DRIVER_REPO`) and a built app (`NM_BUILT_APP`). A pull request must pass the full run.
+
 ### Unit tests: no hardware, about 40 seconds
 
 ```bash

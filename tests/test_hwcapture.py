@@ -1,6 +1,6 @@
 """hwcapture arms (private). Run from a p1401 tree with FAKES=<dir of libfake_*.dylib>: python3 -m unittest tests.test_hwcapture.
 The fakes are C libraries with NVIDIA's exported signatures, so the real ctypes bindings run."""
-import ctypes, json, os, struct, unittest, sys, tempfile, subprocess, shutil
+import ctypes, json, os, struct, unittest, sys, tempfile, subprocess
 from pathlib import Path
 from unittest.mock import patch
 from p1401 import hwcapture as hc

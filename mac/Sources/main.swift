@@ -9,10 +9,10 @@ import WebKit
 import UniformTypeIdentifiers
 
 struct Package {
-    static let version = "3.3"
-    static let name = "nullmoth-nvidia-3.3.tar.gz"
-    static let url = URL(string: "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.3/nullmoth-nvidia-3.3.tar.gz")!
-    static let sha256 = "f974ad6260532405b7e941e1f291ff84fe2d55914edfddaf60c825b6a3221bca"
+    static let version = "3.4"
+    static let name = "nullmoth-nvidia-3.4.tar.gz"
+    static let url = URL(string: "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4/nullmoth-nvidia-3.4.tar.gz")!
+    static let sha256 = "d7f24d22cee9d312cfdb3452efaa5c3a20a070b2c5874467b803b1cd52ba48ce"
 }
 // The AMD/Intel GPU and NPU driver (test): its own product and package, pinned like the NVIDIA driver's. An empty pin
 // means no build of it is published yet.
@@ -26,6 +26,22 @@ let uploadPage = URL(string: "https://nullmothsystems.com/#send")!
 let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NullMoth")
 let logs = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/NullMoth")
 
+/// sh() with a time limit: "" when the command does not finish in `seconds` (it is stopped). For lookups that must
+/// never hold up a send, such as a directory service or network query that can hang.
+func shBounded(_ path: String, _ args: [String], seconds: Double) -> String {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
+    let o = Pipe(); p.standardOutput = o; p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return "" }
+    final class Box { var data = Data() }
+    let box = Box(), done = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async { box.data = o.fileHandleForReading.readDataToEndOfFile(); done.signal() }
+    if done.wait(timeout: .now() + seconds) == .timedOut { p.terminate(); return "" }
+    p.waitUntilExit()
+    return String(decoding: box.data, as: UTF8.self)
+}
+/// The privileged run (install, update, removal, Show me the changes) tees its output here as it goes
+/// (nullmoth-operation-capture.sh), so the window shows what is happening instead of nothing until the run ends.
+enum SetupLive { static let path = "/Library/NullMoth/logs/setup-live.log" }
 func sh(_ path: String, _ args: [String]) -> String {
     let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
     let o = Pipe(); p.standardOutput = o; p.standardError = Pipe()
@@ -34,28 +50,6 @@ func sh(_ path: String, _ args: [String]) -> String {
     return String(decoding: d, as: UTF8.self)
 }
 func sysctl(_ k: String) -> String { sh("/usr/sbin/sysctl", ["-n", k]).trimmingCharacters(in: .whitespacesAndNewlines) }
-// A small, bounded https GET used to fetch an update's detached signature before unpacking it. Returns nil on any
-// non-200, non-https, timeout, or transport error. Runs off the main thread (the updater's completion handlers do).
-// It uses a session of its own, never URLSession.shared: the app update calls this from inside a shared-session
-// completion handler, and the shared session runs its handlers on one serial queue. A nested shared-session task's
-// handler could not run until the outer one returned, so the wait below always expired and every app update ended
-// with "could not download the update's signature" while the file sat on the release page (user report 10-17).
-func syncGet(_ url: URL, timeout: TimeInterval) -> Data? {
-    guard url.scheme == "https" else { return nil }
-    var out: Data? = nil
-    let sem = DispatchSemaphore(value: 0)
-    let config = URLSessionConfiguration.ephemeral
-    config.timeoutIntervalForRequest = timeout
-    let session = URLSession(configuration: config)
-    var rq = URLRequest(url: url); rq.timeoutInterval = timeout
-    session.dataTask(with: rq) { d, resp, _ in
-        if (resp as? HTTPURLResponse)?.statusCode == 200 { out = d }
-        sem.signal()
-    }.resume()
-    _ = sem.wait(timeout: .now() + timeout + 5)
-    session.finishTasksAndInvalidate()
-    return out
-}
 /// syncGet, then the site's copy of the same release file when GitHub does not answer 200.
 func syncGetMirrored(_ url: URL, timeout: TimeInterval) -> Data? {
     if let d = syncGet(url, timeout: timeout) { return d }
@@ -257,6 +251,8 @@ func driverCrashes(sinceInstallOnly: Bool = true) -> [URL] {
     return out.sorted { $0.lastPathComponent < $1.lastPathComponent }
 }
 
+// Read once per run of the app: every file of a send is redacted with the same list.
+let personalNames: [String: String] = personalIdentities(run: { shBounded($0, $1, seconds: 10) })
 func redact(_ s: String) -> String {
     let user = NSUserName(), full = NSFullUserName()
     let homes = [NSHomeDirectory(), URL(fileURLWithPath: "/Users").appendingPathComponent(user).path]
@@ -269,7 +265,9 @@ func redact(_ s: String) -> String {
         for k in ["IOPlatformSerialNumber", "IOPlatformUUID", "serial-number"] { if let v = str(e, k), v.count > 3 { exact[v] = "[removed]" } }
         IOObjectRelease(e)
     }
+    for (k, v) in personalNames where exact[k] == nil { exact[k] = v }
     if full.count > 2 { exact[full] = "user" }
+    for part in nameParts(full) where exact[part] == nil { exact[part] = "user" }
     if user.count > 2 { exact[user] = "user" }
     return redactSupportText(s, homes: homes, identities: exact)
 }
@@ -376,7 +374,9 @@ func uploadReports(files: [URL], pendingFiles: [URL], in dir: URL, notes: String
         return out
     }
     out.errors += prepared.warnings
-    let selected = ReportQueue.select(prepared.entries)
+    // the collector's own cap: Send logs now carries the whole-machine probe and findings.txt, and 16 left most of it
+    // on the Mac (the server allows 120 uploads an hour from one address)
+    let selected = ReportQueue.select(prepared.entries, limit: 48)
     if prepared.entries.count > selected.count { out.errors.append("More reports are saved for the next Send logs attempt.") }
     for entry in selected {
         let body = entry.bytes, sha = entry.sha, name = entry.name
@@ -384,12 +384,14 @@ func uploadReports(files: [URL], pendingFiles: [URL], in dir: URL, notes: String
         req.httpMethod = "POST"; req.httpBody = body
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         req.setValue(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "log.txt", forHTTPHeaderField: "X-File-Name")
-        let meta = try! JSONSerialization.data(withJSONObject: ["consent": true, "notes": notes, "batch": batch])
+        // reporter: this install's random token (ReportFreshness), so the server keeps only its newest send
+        let meta = try! JSONSerialization.data(withJSONObject: ["consent": true, "notes": notes, "batch": batch,
+                                                                 "reporter": ReportFreshness.token()])
         req.setValue(meta.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: ""), forHTTPHeaderField: "X-Meta")
         req.setValue(sha, forHTTPHeaderField: "X-Content-SHA256")
         let done = DispatchSemaphore(value: 0)
         let result = ReportUploadResult()
-        let task = URLSession.shared.dataTask(with: req) { data, response, error in
+        let task = timedSession(90).dataTask(with: req) { data, response, error in
             result.finish(data: data, response: response, error: error, sha256: sha)
             done.signal()
         }
@@ -519,6 +521,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
         case "usbWrite": usbWrite(b["sel"] as? [String: [String: Int]] ?? [:], efi: b["efi"] as? String ?? "auto")
         case "crashReport": crashReportFromWindow()
         case "sendLogs": sendLogs(sample: b["sample"] as? String ?? "")
+        case "clearReports": clearReports()
         case "gpumap": mapGPU()   // "Map my GPU" (experimental, opt-in)
         case "tccGrant": tccGrant()
         case "mountEfi": DispatchQueue.global().async { self.send("efiMount", EfiCheck.mount()) }
@@ -947,14 +950,14 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
         // an early install whose channels file cannot be read, gets /releases/latest
         guard UpdateChannel.isOn else { return checkRelease(UpdateChannel.latestURL, early: false) }
         var crq = URLRequest(url: UpdateChannel.channelsURL); crq.timeoutInterval = 15
-        URLSession.shared.dataTask(with: crq) { data, resp, err in
+        timedSession(15).dataTask(with: crq) { data, resp, err in
             let doc = (err == nil && (resp as? HTTPURLResponse)?.statusCode == 200) ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) } : nil
             self.checkRelease(UpdateChannel.releaseURL(early: true, channels: doc), early: true)
         }.resume()
     }
     func checkRelease(_ url: URL, early: Bool) {
         var rq = URLRequest(url: url); rq.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept"); rq.timeoutInterval = 30
-        URLSession.shared.dataTask(with: rq) { data, resp, err in
+        timedSession(30).dataTask(with: rq) { data, resp, err in
             let fail: (String) -> Void = { self.send("upd", ["state": "error", "why": $0]) }
             guard err == nil, (resp as? HTTPURLResponse)?.statusCode == 200, let data,
                   let payload = try? JSONSerialization.jsonObject(with: data),
@@ -1173,7 +1176,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
         do { try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
         send("appupd", ["state": "start", "version": l.version])
         func fetch(_ u: URL, mirror: URL?) {
-        URLSession.shared.downloadTask(with: u) { loc, resp, err in
+        timedSession(30, resource: 1800).downloadTask(with: u) { loc, resp, err in
             guard err == nil, (resp as? HTTPURLResponse)?.statusCode == 200, let loc else {
                 if let m = mirror { return fetch(m, mirror: nil) }
                 return fail("the download failed (\(err?.localizedDescription ?? "HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)"))") }
@@ -1339,6 +1342,28 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
     // any upload whose bytes differ from it.
     // sample: "" = the ordinary logs; "flicker" = first 20 s of display timing taken while the screen flickers.
     // It rides the same collector, consent and upload as Send logs.
+    // "Clear old reports": the reports saved on this Mac go, every current log counts as handled (nothing written
+    // before now is sent again), nullmothsystems.com deletes every report this install sent, and a new reporter token
+    // starts. The token changes only when the server confirmed: a new one would leave the old reports out of reach.
+    func clearReports() {
+        let a = NSAlert()
+        a.messageText = "Clear old reports?"
+        a.informativeText = "1401 deletes the reports saved on this Mac, asks nullmothsystems.com to delete every report this Mac sent, and from now on Send logs sends only what is written after this. Your own logs in Library/Logs/NullMoth stay."
+        a.addButton(withTitle: "Clear"); a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn else { send("reportsCleared", ["ok": false, "why": "Nothing was cleared."]); return }
+        DispatchQueue.global().async {
+            let fm = FileManager.default
+            var removed = 0
+            for s in (try? fm.contentsOfDirectory(at: logs.appendingPathComponent("Reports"), includingPropertiesForKeys: nil)) ?? [] {
+                if (try? fm.removeItem(at: s)) != nil { removed += 1 }
+            }
+            ReportFreshness.markAllHandled(in: logs)
+            let server = ReportFreshness.forgetOnServer(token: ReportFreshness.token())
+            if server != nil { ReportFreshness.rotateToken() }
+            DispatchQueue.main.async { self.send("reportsCleared", ["ok": true, "local": removed, "server": server ?? -1]) }
+        }
+    }
+
     func sendLogs(sample: String = "") {
         guard ["", "flicker"].contains(sample) else { return }
         let a = NSAlert()
@@ -1395,29 +1420,20 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
             }
             var files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
             let sessions = (try? fm.contentsOfDirectory(at: logs.appendingPathComponent("Reports"), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-            // Setup logs written before this app was built came from an older setup script. 1.11 sent 1.10's
-            // "AMFIPass.kext is not in this OpenCore EFI" stops under a 1.11 label (10-11: 13 uploads), beside the
-            // newer run that had already fixed it. Pending files are kept: they are uploads that have not gone out yet.
-            let built = Bundle.main.executableURL.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate } ?? .distantPast
-            let retained = sessions.filter { $0 != dir }.flatMap { session in
-                ((try? fm.contentsOfDirectory(at: session, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
-                    .filter { $0.lastPathComponent.hasPrefix("pending-") || ($0.lastPathComponent.hasPrefix("setup-") &&
-                        ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >= built) }
+            // Only what is new goes up (ReportFreshness): an earlier send's unsent copies are dropped, because this
+            // collection replaces them, and each log in ~/Library/Logs/NullMoth goes from where the last confirmed
+            // send stopped. Before, every send repeated every earlier one and every log whole.
+            for session in sessions where session != dir {
+                for f in (try? fm.contentsOfDirectory(at: session, includingPropertiesForKeys: nil)) ?? []
+                where f.lastPathComponent.hasPrefix("pending-") { SoftFail.value("remove an earlier send's pending file") { try fm.removeItem(at: f) } }
             }
-            let mine = ((try? fm.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
-                .sorted { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
-                          ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
-            let pendingFiles = retained.filter { $0.lastPathComponent.hasPrefix("pending-") }
-            files += (mine + retained.filter { !$0.lastPathComponent.hasPrefix("pending-") })
-                .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-                .sorted {
-                    let a = $0.lastPathComponent.hasPrefix("pending-")
-                    let b = $1.lastPathComponent.hasPrefix("pending-")
-                    if a != b { return a }
-                    return ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) <
-                           ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
-                }
-                .prefix(24)
+            let pendingFiles: [URL] = []
+            let fresh = ReportFreshness.freshLogs(in: logs, copyInto: dir)
+            // the 24 most recently written logs, by the log's own date (the snapshot copies are all new)
+            func written(_ i: ReportFreshness.Item) -> Date {
+                (try? URL(fileURLWithPath: i.log).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            }
+            files += fresh.items.sorted { written($0) < written($1) }.suffix(24).map(\.send)
             // the ARM translator's own logs (~/Library/Logs/NullMoth/arm), newest first, as copies in this report so the
             // queue redacts and uploads them like every other file
             files += self.armLogCopies(into: dir)
@@ -1430,7 +1446,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
                 let cr = dir.appendingPathComponent("crash-report.txt")
                 if writeReport(Array(crashes.prefix(3)), to: cr) { files.append(cr) }
             }
-            var ids: [String] = [], errs: [String] = collectionErrors
+            var ids: [String] = [], errs: [String] = collectionErrors + fresh.missed.map { "The log \($0) could not be copied into this report." }
             let savedReceipt = support.appendingPathComponent("Diagnostics/diagnostic-receipt.json")
             if fm.fileExists(atPath: savedReceipt.path) {
                 do {
@@ -1445,7 +1461,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
             if err != nil { errs.append("Some system logs could not be collected. See collect.txt for details.") }
             // Directory enumeration is unordered: a stick with many boot logs could crowd out
             // the GPU state, kernel log, or crash report. Always send those first.
-            let important = ["display-flicker-sample.txt", "hardware-map.json", "driver-state.txt", "driver-kernel-log.txt", "driver-display.txt", "previous-boot-kernel-log.txt", "display-trace.txt", "display-kernel.txt", "display-ws.txt", "gpu-all.txt", "driver-plugin-log.txt", "crash-report.txt", "driver-wsreset.log.txt", "diagnostic-session.json", "collect.txt", "driver-update-log.txt"]
+            let important = ["findings.txt", "display-flicker-sample.txt", "hardware-map.json", "probe-system.txt", "probe-devices.txt", "probe-kexts.txt", "probe-crashes.txt", "probe-macos27-errors.txt", "probe-errors-this-start.txt", "probe-errors-previous-starts.txt", "driver-state.txt", "driver-kernel-log.txt", "driver-display.txt", "previous-boot-kernel-log.txt", "macos27-kernel-log.txt", "display-trace.txt", "display-kernel.txt", "display-ws.txt", "gpu-all.txt", "driver-plugin-log.txt", "crash-report.txt", "driver-wsreset.log.txt", "diagnostic-session.json", "collect.txt", "driver-update-log.txt"]
             files.sort {
                 let a = supportCrashRank($0.lastPathComponent) ?? (important.firstIndex(of: $0.lastPathComponent) ?? important.count)
                 let b = supportCrashRank($1.lastPathComponent) ?? (important.firstIndex(of: $1.lastPathComponent) ?? important.count)
@@ -1464,6 +1480,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
                 return
             }
             ids = sent.ids; errs += sent.errors
+            // a log's sent offset moves only when the server confirmed that log's own file
+            ReportFreshness.recordConfirmed(fresh.items)
             DispatchQueue.main.async { self.send("logsDone", ["ok": !ids.isEmpty, "ids": ids, "errors": errs, "localPath": dir.path]) }
         }
     }
@@ -1599,7 +1617,39 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
             var captureFailed = false
             // osascript in its own process (Privileged.swift): WAS NSAppleScript on this background queue, where its
             // password panel could hang unseen and the window sat on "Finding the OpenCore partition"
+            var watch: DispatchSourceTimer?
+            do {
+                // Users saw nothing while an install ran (up to 30 min) and could not tell it was working. The run's
+                // lines come from the live copy the root side writes, every 2 s, whole lines only, redacted like the
+                // log; a file older than this run (an earlier one's) is never shown. The full log replaces them at the end.
+                let start = Date()
+                var seen: UInt64 = 0
+                var last = start
+                let t = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
+                t.schedule(deadline: .now() + 2, repeating: 2)
+                t.setEventHandler { [self] in
+                    let now = Date()
+                    let path = SetupLive.path
+                    if let a = try? FileManager.default.attributesOfItem(atPath: path),
+                       let m = a[.modificationDate] as? Date, m >= start.addingTimeInterval(-1),
+                       let size = (a[.size] as? NSNumber)?.uint64Value, let h = FileHandle(forReadingAtPath: path) {
+                        if size < seen { seen = 0 }      // the run truncated the file after the first look
+                        if size > seen, (try? h.seek(toOffset: seen)) != nil, let d = try? h.read(upToCount: Int(min(size - seen, 1 << 20))),
+                           let cut = d.lastIndex(of: 0x0A) {
+                            let whole = d[d.startIndex..<cut]
+                            seen += UInt64(whole.count + 1)
+                            let lines = String(decoding: whole, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+                                .map { redact(String($0)) }.filter { !$0.hasPrefix("RESULT ") }
+                            if !lines.isEmpty { self.send("live", lines); last = now }
+                        }
+                        try? h.close()
+                    }
+                    self.send("livestat", ["secs": Int(now.timeIntervalSince(start)), "quiet": Int(now.timeIntervalSince(last))])
+                }
+                t.resume(); watch = t
+            }
             let run = Privileged.run(cmd, timeout: 30 * 60)
+            watch?.cancel()
             let err = run.error
             if !run.cancelled {
                 do {
@@ -1623,6 +1673,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDe
             } else {
                 captureFailed = true
             }
+            self.send("liveclear", true)   // the full log below replaces the live lines
             _ = self.flush(log, from: 0)
             let cancelled = run.cancelled
             if let error = err {

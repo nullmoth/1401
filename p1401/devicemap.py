@@ -13,10 +13,7 @@ remote Bluetooth descendants are omitted. Address scrubbing preserves GUIDs, ver
 import ctypes
 from collections import Counter
 import ipaddress
-import json
-import os
 import re
-import sys
 
 MAX_NODES, MAX_IDS, MAX_LEN, MAX_ADAPTERS = 3000, 16, 200, 16
 MAX_PATHS, MAX_MODES, QDC_RETRIES = 128, 256, 3

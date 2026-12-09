@@ -64,7 +64,7 @@ def replace(out_dir, notices, fetch=mirror.fetch):
     if not present:
         return []
     try:
-        data = fetch(PACKAGE["url"])
+        data = mirror.body(fetch(PACKAGE["url"]))
         with tempfile.TemporaryDirectory() as tmp:
             ours = _package_kexts(data, tmp)
             staged = os.path.join(kdir, ".nullmoth-virtualsmc")

@@ -2,7 +2,6 @@
 import hashlib
 import json
 import os
-import tempfile
 import unittest
 
 from p1401 import mirror_rerecord as mr

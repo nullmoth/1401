@@ -11,7 +11,6 @@ Rules, each a named sentence so a failure reads as what is wrong:
   storage-plan      a PC whose drives macOS cannot see gets a plan: the BIOS path and Windows preparation (VMD), or an external drive
   gpu-known-good    a card that most machines reached the desktop on with the NullMoth driver is planned for that driver
 """
-import json
 import os
 import re
 import sys

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The Mac app's copy of ipa2mac (Resources/nullmoth-ipa2mac.py) turns an unencrypted iOS app into a Mac Catalyst bundle. The arms build small arm64 Mach-O files and .ipa
 archives in memory, so they run anywhere and need no Xcode."""
-import io
 import os
 import plistlib
 import struct

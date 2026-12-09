@@ -365,14 +365,20 @@ def _open_range(url, start):
 # --- the stick -----------------------------------------------------------------------------------------------------
 
 SCRIPT_NAME = "Install-macOS-from-this-disk.sh"
+# Recovery does not mount the stick's exFAT partition by itself (#222: "/Volumes/NMINSTALL: No such file or directory"),
+# and the README that said what to run sits on that same partition. Every place that gives the command gives this line
+# first: it mounts the partition by its label, read from diskutil's own list.
+MOUNT_LINE = "diskutil mount \"$(diskutil list | awk '/NMINSTALL/ {print $NF; exit}')\""
 SCRIPT = r'''#!/bin/bash
-# Run this in Recovery: Utilities > Terminal, then   bash /Volumes/NMINSTALL/Install-macOS-from-this-disk.sh "Macintosh HD"
+# Run this in Recovery: Utilities > Terminal. Recovery does not mount this partition itself, so first:
+#   diskutil mount "$(diskutil list | awk '/NMINSTALL/ {print $NF; exit}')"
+# then   bash /Volumes/NMINSTALL/Install-macOS-from-this-disk.sh "Macintosh HD"
 # It installs the full macOS installer from this disk onto the disk you erased in Disk Utility, and starts it. Nothing is
 # downloaded, and nothing is unpacked into Recovery's small memory disk: the package streams to the target disk.
 set -u
 PKG=/Volumes/NMINSTALL/InstallAssistant.pkg
 T="/Volumes/${1:-Macintosh HD}"
-[ -f "$PKG" ] || { echo "STOP: $PKG is not here. Is the NMINSTALL partition of the stick mounted?"; exit 1; }
+[ -f "$PKG" ] || { echo "STOP: $PKG is not here. Mount the stick's NMINSTALL partition first: diskutil mount \"\$(diskutil list | awk '/NMINSTALL/ {print \$NF; exit}')\""; exit 1; }
 [ -d "$T" ] || { echo "STOP: there is no disk called ${1:-Macintosh HD}. Erase one in Disk Utility (APFS) first, or give its name."; exit 1; }
 echo "Installing the macOS installer onto $T (this takes several minutes)..."
 /usr/sbin/installer -pkg "$PKG" -target "$T" || { echo "STOP: the installer package did not install."; exit 1; }
@@ -382,9 +388,11 @@ echo "Starting $APP ..."
 exec "$APP/Contents/Resources/startosinstall" --agreetolicense --volume "$T" --nointeraction
 '''
 README = ("This partition holds Apple's full macOS installer ({name} {version}), so the install needs no download.\n"
-          "In Recovery: erase a disk as APFS in Disk Utility, open Utilities > Terminal and run:\n"
+          "In Recovery: erase a disk as APFS in Disk Utility, open Utilities > Terminal and run these two lines (the first\n"
+          "mounts this partition: Recovery does not mount it by itself):\n"
+          "  %s\n"
           "  bash /Volumes/%s/%s \"Macintosh HD\"\n"
-          "Replace Macintosh HD with the name you gave the disk.\n" % (LABEL, SCRIPT_NAME))
+          "Replace Macintosh HD with the name you gave the disk.\n" % (MOUNT_LINE.replace("{", "{{").replace("}", "}}"), LABEL, SCRIPT_NAME))
 
 
 def layout(product):

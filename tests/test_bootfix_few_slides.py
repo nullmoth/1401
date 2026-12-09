@@ -27,7 +27,7 @@ class FewSlides(unittest.TestCase):
     def test_no_slide_keeps_its_own_step(self):
         q, ch = run(["OCABC: No slide values are usable! Falling back to 0 with 0x0FF00000 bytes!\n" + AKM])
         self.assertTrue(q["DevirtualiseMmio"])
-        self.assertEqual([c[0] for c in ch], ["bootlog-intel-akm-devirt"])
+        self.assertEqual([c[0] for c in ch], ["bootlog-intel-akm-devirt", "bootlog-note"])   # the note: BIOS checklist, same build
 
     def test_negative_control_few_slides_without_a_boot_efi_stop_says_nothing(self):
         q, ch = run(["OCABC: Only 6/256 slide values are usable!\nOCB: StartImage failed - Aborted\n"])

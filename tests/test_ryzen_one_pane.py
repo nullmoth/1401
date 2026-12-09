@@ -1,7 +1,6 @@
 """The Ryzen power profile has one path: the page, the app, setup's --ryzen-power on|off|status with --ryzen-limits, the
 pinned RyzenAdj the package carries. nullmoth-ryzen-power.sh stays because setup calls it to install and remove the job."""
 import pathlib
-import re
 import subprocess
 import tempfile
 import sys

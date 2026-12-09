@@ -172,6 +172,9 @@ enum SavedReports {
                 warningCount += 1
                 warnings.append(token + ": the collector reached its size or file limit."); continue
             }
+            // The privileged wrapper's own refusals (a changed script, a folder others can write) arrive as "STOP: ..."
+            // before any record. Users who patched a script by hand saw only "invalid record"; say what was refused.
+            if line.hasPrefix("STOP: ") { throw Failure(String(line.dropFirst(6))) }
             guard parts.count == 3, parts[0] == "NMCOLLECT_FILE" else { throw Failure("The collector returned an invalid record.") }
             let name = String(parts[1])
             guard name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$"#, options: .regularExpression) != nil,

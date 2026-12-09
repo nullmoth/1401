@@ -1,7 +1,6 @@
 """An Intel iGPU macOS has no driver for must not stop the build (1.10.0 build log, 10-10, Iris Xe laptop:
 "KeyError: 'PciRoot(0x0)/Pci(0x2,0x0)'"). Runs the engine's real device-properties pass. No network."""
 import copy
-import os
 import sys
 import unittest
 

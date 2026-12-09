@@ -125,6 +125,12 @@ class Response(io.BytesIO):
         return self.url
 
 
+def body(response):
+    """The bytes of what a fetch returned: fetch() returns a Response (a file object), a test or a caller may pass bytes.
+    Callers that sized the result with len() failed every time on the real Response (#225)."""
+    return response.read() if hasattr(response, "read") else bytes(response)
+
+
 TRIES = 4
 
 

@@ -1,5 +1,5 @@
 """The GitHub -> verified mirror fallback in downloads.make_request. No network: urlopen is a stand-in."""
-import hashlib, io, json, os, socket, tempfile, unittest, urllib.error
+import hashlib, io, json, os, tempfile, unittest, urllib.error
 from types import SimpleNamespace
 from unittest.mock import patch
 

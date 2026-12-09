@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Typed native-call fixtures only; no system libraries, HID reports, audio streams or radio operations."""
 import ctypes as C
-import importlib.util
 import json
 from pathlib import Path
-import sys
 import time
 import types
 import unittest

@@ -154,6 +154,7 @@ class HealthError(DiskError):
 
 
 HEALTH_BLOCKS = 16
+RECOVER_TRIES = 4
 HEALTH_BLOCK = MiB
 
 
@@ -195,8 +196,23 @@ def health_probe(dev, size, part_size, stick, say=print, run_id=None):
         raise HealthError(f"{stick} is too small to test")
     def stopped(err):
         return err in (1117, 433, 1167, 21, 1460, 121)
+
+    # 3.2 and 3.3 stopped 313 stick writes here, on every brand: Windows error 21 "not ready" (232), 5 "access denied"
+    # (88) and 433 "no such device" (73), right after the partition table was dropped while Windows rebuilt the disk.
+    # The erase after the probe always had a way through that moment (offline the disk, write again); the probe had
+    # none, so it called good sticks broken. Now each refused block goes through the device's recover() first (wait,
+    # open the disk again, or offline it as the erase does), and only a stick that still refuses is turned away.
+    def tried(fn, device):
+        err = fn()
+        for attempt in range(1, RECOVER_TRIES + 1):
+            recover = getattr(device, "recover", None)
+            if not err or recover is None or not recover(err, attempt):
+                break
+            err = fn()
+        return err
+
     for off in offs:
-        err = dev.write_at(off, _health_block(off, run_id))
+        err = tried(lambda off=off: dev.write_at(off, _health_block(off, run_id)), dev)
         if err:
             if stopped(err):
                 raise HealthError(f"{stick} stopped answering while its health was tested (Windows error {err}). Plug it into "
@@ -209,7 +225,12 @@ def health_probe(dev, size, part_size, stick, say=print, run_id=None):
     rd = dev.reopen()
     try:
         for off in offs:
-            err, got = rd.read_at(off, HEALTH_BLOCK)
+            res = {}
+            def read(off=off):
+                res["e"], res["d"] = rd.read_at(off, HEALTH_BLOCK)
+                return res["e"]
+            tried(read, rd)
+            err, got = res["e"], res["d"]
             if err:
                 if stopped(err):
                     raise HealthError(f"{stick} stopped answering while its health was tested (Windows error {err}). It was not erased.")
@@ -251,17 +272,35 @@ class _Win32Dev:
         self.flush()
         return _Win32Dev(self.k, self.disk, _open(self.k, rf"\\.\PhysicalDrive{self.disk}"), own=True)
 
+    def recover(self, err, attempt):
+        """The read pass's own handle: a stick that was not ready gets a moment and a fresh handle. True = try again."""
+        if err not in (21, 433, 1167, 1117, 121, 1460):
+            return False
+        time.sleep(min(attempt, 3))
+        try:
+            h = _open(self.k, rf"\\.\PhysicalDrive{self.disk}")
+        except DiskError:
+            return True          # still gone: the next attempt waits longer
+        if self.own:
+            self.k.CloseHandle(self.h)
+        self.h, self.own = h, True
+        return True
+
     def close(self):
         if self.own:
             self.k.CloseHandle(self.h)
 
 
-def run_health(k, disk, handle, size, part_size, stick, say):
-    """Runs the probe on an open handle unless NM_SKIP_HEALTH=1; the handle is the one the erase is about to use."""
+def run_health(k, disk, handle, size, part_size, stick, say, recover=None):
+    """Runs the probe on an open handle unless NM_SKIP_HEALTH=1; the handle is the one the erase is about to use.
+    recover(dev, err, attempt) is the erase's own way through a refused write (wait, open again, offline the disk)."""
     if os.environ.get("NM_SKIP_HEALTH") == "1":
         say("(stick health test skipped: NM_SKIP_HEALTH=1)")
         return
-    health_probe(_Win32Dev(k, disk, handle), size, part_size, stick, say)
+    dev = _Win32Dev(k, disk, handle)
+    if recover is not None:
+        dev.recover = lambda err, attempt: recover(dev, err, attempt)
+    health_probe(dev, size, part_size, stick, say)
 
 
 def wipe_mbr_fat32(disk, size, part_size, say=print, stick="the USB stick", probe_span=None):
@@ -303,7 +342,30 @@ def wipe_mbr_fat32(disk, size, part_size, say=print, stick="the USB stick", prob
         _ioctl(k, d, IOCTL_DISK_UPDATE_PROPERTIES)
         # Health test while nothing is mounted over the sectors: this is the last point before the stick is changed, so a
         # counterfeit or failing stick is refused here. The erase that follows overwrites everything the probe wrote.
-        run_health(k, disk, d, size, probe_span or part_size, stick, say)
+        def heal(dev, err, attempt):
+            # the erase's answers to a refused write, for the probe's writes: an access refusal offlines the disk (which
+            # closes every handle Windows has on it), a stick that was not ready gets a moment and a fresh handle
+            nonlocal d, offline
+            time.sleep(min(attempt, 3))
+            if err in (5, 1, 19) and offline is None:
+                h = _open(k, rf"\\.\PhysicalDrive{int(disk)}")
+                if not _disk_offline(k, h, True):
+                    k.CloseHandle(h)
+                    return False
+                offline = d = dev.h = h
+                say("OK Windows refused the test write; took the stick offline and tested again")
+                return True
+            if err in (21, 433, 1167, 1117, 121, 1460):
+                try:
+                    h = _open(k, rf"\\.\PhysicalDrive{int(disk)}")
+                except DiskError:
+                    return True      # still gone: the next attempt waits longer
+                held.append(h)
+                d = dev.h = h
+                say("(the stick was not ready right after its partition table was dropped; opened it again)")
+                return True
+            return False
+        run_health(k, disk, d, size, probe_span or part_size, stick, say, heal)
         zero = bytes(MiB)
         for off in (0, (size // MiB - 1) * MiB):  # both ends: MBR/GPT header and the GPT backup
             err = _write_at(k, d, off, zero)

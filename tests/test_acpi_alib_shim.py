@@ -3,7 +3,6 @@ configuration. The build renames that one declaration and ships a table that ans
 import os
 import platform
 import plistlib
-import subprocess
 import tempfile
 import unittest
 import zipfile

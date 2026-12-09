@@ -273,6 +273,31 @@ class StickHealth(unittest.TestCase):
             probe(FakeStick(error=19))
         self.assertIn("write-protected or failing", str(cm.exception))
 
+    def test_a_stick_not_ready_right_after_the_layout_drop_passes_once_recovered(self):
+        # 3.2/3.3 field (313 stops, every brand): error 21 / 433 / 5 on the first test block, a good stick turned away
+        for code in (21, 433, 5):
+            s = FakeStick(); s.flaky, s.heals = code, []
+            real = s.write_at
+            def write_at(off, data, s=s, real=real):
+                if s.flaky: return s.flaky
+                return real(off, data)
+            def recover(err, attempt, s=s):
+                s.heals.append((err, attempt)); s.flaky = 0; return True
+            s.write_at, s.recover = write_at, recover
+            said = probe(s)
+            self.assertTrue(said[-1].startswith("OK stick health"), (code, said)); self.assertEqual(s.heals, [(code, 1)])
+
+    def test_control_a_stick_that_stays_unready_is_still_refused_after_the_retries(self):
+        s = FakeStick(error=21); s.tries = []
+        s.recover = lambda err, attempt: s.tries.append(attempt) or True
+        with self.assertRaises(rawdisk.HealthError) as cm:
+            probe(s)
+        self.assertIn("stopped answering", str(cm.exception)); self.assertEqual(s.tries, list(range(1, rawdisk.RECOVER_TRIES + 1)))
+
+    def test_control_without_recover_the_first_refusal_stops_as_before(self):
+        with self.assertRaises(rawdisk.HealthError):
+            probe(FakeStick(error=21))
+
     def test_the_offsets_reach_the_end_of_the_stick_and_skip_the_first_mib(self):
         o = rawdisk.health_offsets(16 * GiB)
         self.assertEqual(len(o), 16); self.assertGreaterEqual(min(o), MiB); self.assertEqual(max(o), 16 * GiB - 4 * MiB)
@@ -295,7 +320,7 @@ class StickHealth(unittest.TestCase):
         with patch.object(rawdisk, "_k32", lambda: k), patch.object(rawdisk, "_volumes_on", lambda k, d: []), \
              patch.object(rawdisk, "_open", lambda k, p: 7), patch.object(rawdisk, "_ioctl", lambda *a, **kw: (True, b"", 0)), \
              patch.object(rawdisk, "_write_at", lambda *a: order.append("erase") or 0), \
-             patch.object(rawdisk, "run_health", lambda *a: order.append("health")):
+             patch.object(rawdisk, "run_health", lambda *a, **kw: order.append("health")):
             rawdisk.wipe_mbr_fat32(3, 16 * GiB, 1 * GiB, say=lambda m: None)
         self.assertEqual(order[0], "health"); self.assertIn("erase", order)
 
@@ -488,7 +513,7 @@ class FullInstaller(unittest.TestCase):
         with patch.object(rawdisk, "_k32", lambda: k), patch.object(rawdisk, "_volumes_on", lambda k, d: []), \
              patch.object(rawdisk, "_open", lambda k, p: 7), patch.object(rawdisk, "_ioctl", lambda *a, **kw: (True, b"", 0)), \
              patch.object(rawdisk, "_write_at", lambda *a: 0), \
-             patch.object(rawdisk, "run_health", lambda k, d, h, size, span, stick, say: spans.append(span)):
+             patch.object(rawdisk, "run_health", lambda k, d, h, size, span, stick, say, recover=None: spans.append(span)):
             rawdisk.wipe_mbr_fat32(3, 32 * GiB, 2 * GiB, say=lambda m: None, probe_span=32 * GiB)
             rawdisk.wipe_mbr_fat32(3, 32 * GiB, 2 * GiB, say=lambda m: None)
         self.assertEqual(spans, [32 * GiB, 2 * GiB])

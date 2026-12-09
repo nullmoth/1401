@@ -36,6 +36,12 @@ TESTER_ONLY = {
     "nmhybriddelay": "wait of 0 to 120 seconds before the hybrid panel driver takes the panel; a refinement of the hybrid pane's mode that testers set by hand when a machine froze without it",
     "nmhybriddmc": "loads Intel's display firmware in the hybrid panel driver through a root helper and pinned downloads; testers only until measured on hardware",
     "nmhybridresume": "sleep and wake handling of the hybrid panel driver; a tester switch beside the hybrid pane's mode",
+    "nvfbderived": "adds refresh modes derived from the panel's own timings (#478); opt-in for testers while the modes are checked on more monitors",
+    "nvfbhz": "starts the display at the highest checked refresh rate at or below N instead of the EDID-preferred one (#93); set by hand for a monitor that starts at the wrong rate",
+    "nvrmbar1grow": "uses the fallback BAR1 range when a card's BAR1 must grow, even below 4 GB (#489); opt-in for testers on boards whose firmware leaves BAR1 small",
+    "nvrmbarmap": "0 turns the BAR mapping ownership check's refusals into log lines; a field valve for diagnosis, never a user setting because it loosens a safety check",
+    "nvrmlchan": "lets ordinary processes open GPU channels on the Kepler-Pascal legacy driver (1 or 2); a bring-up valve that loosens a security check, testers only",
+    "nvrmpincap": "1 refuses memory pins over the total cap instead of only counting them; a tester switch until the cap is measured on real workloads",
     "NVMTL_HWRT": "per-process switch that turns hardware ray tracing on for the Cyberpunk profile only (plugin/nvmtl_app_profile.h); off by default",
 }
 def _group(reason, *names):

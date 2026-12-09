@@ -1,10 +1,8 @@
 """Every Comment in a built config.plist must pass ocvalidate's character rule (1401 #101: a "~" failed the build)."""
 import glob
 import os
-import pathlib
 import platform
 import plistlib
-import subprocess
 import tempfile
 import unittest
 import zipfile

@@ -1,6 +1,5 @@
 """The Swift checker in the Mac app is tested against mac/tests/efi_rules/vectors.json. If the rules or the Python checker
 change and the file is not regenerated, the Swift side would be checked against old answers; this fails first."""
-import os
 import unittest
 
 from tools import efi_rules_vectors

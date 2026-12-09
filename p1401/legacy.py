@@ -141,7 +141,6 @@ def convert(cfg, darwin, report=None):
     The input is not modified."""
     if darwin not in NATIVE:
         raise ValueError(f"Darwin {darwin} is not a converted release")
-    rel = RELEASE[darwin]
     c = copy.deepcopy(cfg)
     ch, notes = [], []
 

@@ -10,6 +10,7 @@ namespace A1401
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            DurableReport.LocalAccounts = SystemChecks.LocalAccounts;   // full names for report redaction
             if (args.Length == 2 && args[0] == "--verify-package")
             {
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

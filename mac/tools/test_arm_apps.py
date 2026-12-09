@@ -133,6 +133,7 @@ enum ReleaseSignature {
 enum Privileged {
     struct Result { let output: String; let error: String?; let cancelled: Bool }
     static func run(_ c: String, timeout: TimeInterval) -> Result { Result(output: "", error: nil, cancelled: false) }
+    static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 }
 final class App: NSObject {
     func send(_ e: String, _ d: Any) {}

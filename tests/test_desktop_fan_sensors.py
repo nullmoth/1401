@@ -1,7 +1,6 @@
 """Every desktop gets SMCSuperIO (fan speeds from the board's Super I/O chip); the engine alone gave it only to Intel CPUs,
 so AMD desktops had no fan readings. Laptops keep their fans behind the embedded controller and are left as chosen."""
 import copy
-import types
 import unittest
 
 from p1401 import engine

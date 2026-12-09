@@ -165,9 +165,11 @@ with tempfile.TemporaryDirectory(prefix="nullmoth-card-log-tests-") as directory
     assert result.returncode == 1 and 'RESULT partial' in result.stdout, result
     print("PASS production collection tail includes WindowServer and reports partial collection")
     swift = (ROOT / "Sources/main.swift").read_text()
-    start, stop = 'func redact(_ s: String) -> String {', 'func hardwareFacts() -> String {'
+    start, stop = 'let personalNames: [String: String]', 'func hardwareFacts() -> String {'
     assert swift.count(start) == swift.count(stop) == 1
     redact = start + swift.split(start, 1)[1].split(stop, 1)[0]
+    # the bounded lookup the personal-name list uses (defined above the slice)
+    redact = swift[swift.index("/// sh() with a time limit"):swift.index("func sh(_ path: String")] + redact
     fixture = tmp / "redact.swift"
     fixture.write_text(REDACTION.replace("PRODUCTION", (ROOT / "Sources/redaction.swift").read_text() + redact))
     subprocess.run(["xcrun", "swift", str(fixture)], check=True)

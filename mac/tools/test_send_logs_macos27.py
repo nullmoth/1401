@@ -191,12 +191,11 @@ arm("  an empty log says so, and the kernel buffer outside root says why it is n
     "(empty)" in b and "== kernel buffer: display bring-up lines\n(not readable by this user" in b and "auto-go: go(2)" not in b, b)
 arm("development-only captures (m27diag) are not collected", "m27diag" not in block and "m27_boot_captures" not in block)
 
-old = subprocess.run(["git", "-C", str(ROOT), "show", "6474c03:mac/Resources/nullmoth-setup.sh"], capture_output=True, text=True)
-if old.returncode == 0:
-    arm("negative control: the 2.8.1 collector (6474c03) reads no macOS 27 source",
-        not any(x in old.stdout for x in ("nvrm-autogo", "nvload.log", "macos27")))
-else:
-    arm("negative control: 6474c03's collector is readable", False, old.stderr)
+# Negative control (planted; the 2.8.1 commit is no longer in the history): a collector with the macOS 27 block taken out
+# reads no macOS 27 source, so the checks above would see it gone.
+planted = src.replace(block, "")
+arm("negative control: a collector without the macOS 27 block reads no macOS 27 source",
+    bool(block) and "# --- macOS 27 sources ---" not in planted and "nvload.log" not in planted)
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

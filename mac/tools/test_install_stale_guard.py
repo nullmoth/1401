@@ -7,7 +7,6 @@ changing files is rolled back from its recorded backup first; a failed restore s
 earlier (no owner record) is cleared only when it is older than this boot.
 """
 import os
-import pathlib
 import re
 import subprocess
 import tempfile

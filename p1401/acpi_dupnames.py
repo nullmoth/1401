@@ -255,7 +255,7 @@ def selftest():
         d3 = SimpleNamespace(r=Crasher(), iasl=iasl)
         rec3 = []
         with tolerate(d3, rec3):
-            r3 = d3.r.run({"args": [iasl, "-dl", "-l", path]})
+            d3.r.run({"args": [iasl, "-dl", "-l", path]})
         arm("an iasl CRASH (0xC0000005) is recorded once, the DSDT is kept, and it is NOT retried as a rename",
             d3.r.calls == 1 and rec3 and rec3[0].get("hex") == "0xc0000005" and rec3[0].get("dsdt_kept", "x").endswith(".crash")
             and os.path.exists(path + ".crash"), rec3)

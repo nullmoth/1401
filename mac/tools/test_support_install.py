@@ -76,9 +76,11 @@ class Install(unittest.TestCase):
         (self.payload/'Library/GPUBundles/nvmtl-allow.txt').write_text('new-allow')
         # the 3.2 installer installs only a plugin built as a release (its binary carries NVMTL_FLAVOR=release)
         (self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS').mkdir(parents=True,exist_ok=True)
-        (self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver').write_bytes(b'fixture NVMTL_FLAVOR=release')
         codecs=self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/libnvencvt.dylib';codecs.parent.mkdir(parents=True,exist_ok=True)  # the package refuses to install without its video codecs
         load=struct.pack('<6I',0x32,24,1,0x000f0500,0x000f0500,0)
+        # from 3.3 the runtime check reads every bundle executable's load commands, so the plugin is a minimal Mach-O too
+        (self.payload/'Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver').write_bytes(
+            struct.pack('<8I',0xfeedfacf,0x01000007,3,8,1,len(load),0,0)+load+b'fixture NVMTL_FLAVOR=release')
         runtime=self.payload/'Library/GPUBundles/nvmtl/libvulkan_nouveau.dylib'
         runtime.write_bytes(struct.pack('<8I',0xfeedfacf,0x01000007,3,6,1,len(load),0,0)+load)
         codecs.write_bytes(struct.pack('<8I',0xfeedfacf,0x01000007,3,6,1,len(load),0,0)+load)
@@ -142,6 +144,7 @@ class Install(unittest.TestCase):
         r=self.run_install(FAKE_NV_DEVICE='031c0000')
         self.assertNotEqual(r.returncode,0)
         self.assertIn('older than the driver supports',r.stdout+r.stderr)
+        self.assertIn('Older graphics card drivers > NVIDIA Maxwell / Pascal',r.stdout+r.stderr)  # names the kit that fits
         self.assertFalse((self.root/'creates').exists())
         for path,expected in self.old.items():self.assertEqual(path.read_bytes(),expected)
 

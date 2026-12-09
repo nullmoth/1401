@@ -83,8 +83,8 @@ enum ReportQueue {
                 let name = safeName.hasSuffix(".txt") || safeName.hasSuffix(".log") ? safeName : safeName + ".txt"
                 let pending = old ? file : try SavedReports.create(bytes, in: session, name: "pending-" + UUID().uuidString + "-" + name)
                 // driver-wsreset = the flicker capture (1.4), -efi- = the user's own OpenCore config (1.6): neither reached
-                // the server before 1.7 because 12 slots filled with other files first (10-10: 0 of them in any upload)
-                let critical = ["hardware-map", "driver-state", "driver-kernel", "driver-plugin", "crash", "WindowServer", "Firefox", "Blender", "setup-", "collection-errors", "driver-wsreset", "-efi-", "display-flicker-sample", "display-trace", "display-kernel", "display-ws"].contains { name.contains($0) }
+                // the server before 1.7 because 12 slots filled with other files first (0 of them in any upload)
+                let critical = ["findings", "probe-", "macos27-", "hardware-map", "driver-state", "driver-kernel", "driver-plugin", "crash", "WindowServer", "Firefox", "Blender", "setup-", "collection-errors", "driver-wsreset", "-efi-", "display-flicker-sample", "display-trace", "display-kernel", "display-ws"].contains { name.contains($0) }
                 let date = (try? pending.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                 var original: URL? = old ? nil : file, originalSHA: String? = old ? nil : sourceSHA
                 if old, let metadata = try? read(file.deletingLastPathComponent().appendingPathComponent("queue-index.json"), privateFile: true),

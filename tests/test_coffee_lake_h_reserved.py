@@ -1,6 +1,6 @@
 """Seven panics on physical page 0x1000c8000 across Coffee Lake-H laptops (driver #328, #451): the page is reserved in the
 generated EFI, for that platform only, and OpenCore's validator accepts the entry."""
-import os, platform as plat, plistlib, subprocess, tempfile, unittest, zipfile
+import os, platform as plat, plistlib, tempfile, unittest, zipfile
 from p1401 import engine, policy, validate
 from tests.ocvalidate_run import run_validator
 

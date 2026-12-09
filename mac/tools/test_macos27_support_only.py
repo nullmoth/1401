@@ -95,7 +95,7 @@ print("files=" + ReachedDesktop.driverFiles.joined(separator: "|"))
 with tempfile.TemporaryDirectory() as home:
     d = pathlib.Path(home)
     (d / "main.swift").write_text(stubs + checks)
-    c = subprocess.run(["xcrun", "swiftc", "-Onone", str(ROOT / "Sources/ReachedDesktop.swift"), str(d / "main.swift"),
+    c = subprocess.run(["xcrun", "swiftc", "-Onone", str(ROOT / "Sources/ReachedDesktop.swift"), str(ROOT / "Sources/Net.swift"), str(d / "main.swift"),
                         "-o", str(d / "t")], capture_output=True, text=True, timeout=600)
     out = subprocess.run([str(d / "t")], capture_output=True, text=True, timeout=60,
                          env={"HOME": str(d), "PATH": "/usr/bin:/bin"}).stdout if c.returncode == 0 else c.stderr
@@ -113,11 +113,11 @@ rd = (ROOT / "Sources/ReachedDesktop.swift").read_text()
 arm("  the line is added only on macOS 27 and later",
     "if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 { s += macos27DisplayLine()" in rd)
 
-old_setup = subprocess.run(["git", "-C", str(ROOT), "show", "6474c03:mac/Resources/nullmoth-setup.sh"], capture_output=True, text=True)
-old_main = subprocess.run(["git", "-C", str(ROOT), "show", "6474c03:mac/Sources/main.swift"], capture_output=True, text=True)
-arm("negative control: before this change (6474c03) neither setup nor run() refuses an install by macOS version",
-    old_setup.returncode == 0 and old_main.returncode == 0 and "driver_os_ok" not in old_setup.stdout
-    and "OSGate" not in old_main.stdout, old_setup.stderr + old_main.stderr)
+# Negative control (planted): with the gate taken out of a copy, the same checks see that it is gone. The commit before
+# this change is no longer in the history, so the control is made from today's source.
+planted = re.sub(r"^driver_os_ok\(\) \{.*\}$", "", setup, flags=re.M)
+arm("negative control: a setup without driver_os_ok is caught by the same check",
+    bool(re.search(r"^driver_os_ok\(\) \{.*\}$", setup, re.M)) and not re.search(r"^driver_os_ok\(\) \{.*\}$", planted, re.M))
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

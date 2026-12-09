@@ -4,7 +4,7 @@ const assert = require('assert');
 const elements = new Map();
 const sent = [];
 function element(id) {
-  if (!elements.has(id)) elements.set(id, { hidden: false, disabled: false, value: '', textContent: '', innerHTML: '', options: [], classList: { toggle() {} }, insertAdjacentHTML() {}, querySelectorAll() { return [] } });
+  if (!elements.has(id)) elements.set(id, { hidden: false, disabled: false, value: '', textContent: '', innerHTML: '', options: [], closest() { return {hidden: false, style: {}}; }, classList: { toggle() {} }, insertAdjacentHTML() {}, querySelectorAll() { return [] } });
   return elements.get(id);
 }
 const sandbox = {document: {getElementById: element, querySelectorAll() {return []}}, window: {webkit: {messageHandlers: {nm: {postMessage(m) {sent.push(m)}}}}}, confirm: () => true, setTimeout};

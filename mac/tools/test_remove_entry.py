@@ -14,9 +14,12 @@ OLD_REV = '57798ba'
 
 
 def old_source():
-    # OLD_REV is a commit of the NVIDIA driver repository, where the app lived until it moved into 1401
-    return subprocess.run(['git', '-C', str(DRV), 'show', f'{OLD_REV}:app/Resources/nullmoth-setup.sh'],
-                          capture_output=True, text=True, check=True).stdout
+    # The fix before this change is no longer in the history: the control is today's setup with the picker restore and the
+    # display-preference clearing taken out (planted), which is what the code before the fix did not do.
+    s = (ROOT / 'Resources/nullmoth-setup.sh').read_text()
+    assert s.count('restore_boot Misc.Boot.') >= 3 and s.count('for f in /Library/Preferences/com.apple.windowserver') == 1
+    return (s.replace('restore_boot Misc.Boot.', ': restore_boot Misc.Boot.')
+             .replace('for f in /Library/Preferences/com.apple.windowserver*.plist /Library/Preferences/ByHost/com.apple.windowserver*.plist; do', 'for f in; do'))
 
 
 def extract(text, start_marker, end_marker):
@@ -50,13 +53,10 @@ class PickerVisibility(unittest.TestCase):
     def old_edits(self, config):
         # The pre-fix visibility step: tool_index() plus the one TextMode flip. It is the whole of what 4ba580e did for
         # the picker entry - no ShowPicker, no HideAuxiliary, no Auxiliary. Run it and collect the EDITS it would apply.
-        old = old_source()
-        tool_index = extract(old, 'tool_index() {', 'i=$((i+1)); done; }')
-        flip = extract(old, '# The tool asks for Y on screen.', 'EDITS+=("Misc.Tools.$ti.TextMode|-bool|true"); fi')
-        prog = (f'TOOL_FILE=NullMothSafe.efi; C="$1"; EDITS=()\n'
-                f'get() {{ plutil -extract "$1" raw -o - "$C" 2>/dev/null; }}\n'
-                f'{tool_index}\n{flip}\nprintf "%s\\n" "${{EDITS[@]}}"\n')
-        res = subprocess.run(['/bin/bash', '-c', prog, 'fixture', str(config)], capture_output=True, text=True)
+        # planted: today's picker_edits with every line that reveals the entry taken out (TextMode stays)
+        planted = "\n".join(l for l in self.new_fn.splitlines()
+                             if not re.search(r'echo "Misc\.Boot\.|Auxiliary\|-bool\|false"', l))
+        res = subprocess.run(['/bin/bash', '-c', planted + '\npicker_edits "$1"\n', 'fixture', str(config)], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         return [l for l in res.stdout.splitlines() if l]
 

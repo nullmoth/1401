@@ -65,10 +65,10 @@ emit() {
     printf '\n'
     COUNT=$((COUNT + 1))
 }
-for name in hardware-map.json driver-state.txt macos27-state.txt driver-kernel-log.txt driver-display.txt previous-boot-kernel-log.txt display-trace.txt display-kernel.txt display-ws.txt driver-plugin-log.txt driver-crash-window.txt collect.txt driver-update-log.txt; do emit "$TASK/files/$name" || break; done
+for name in hardware-map.json findings.txt probe-nvram-panic.txt probe-system.txt probe-devices.txt probe-kexts.txt probe-crashes.txt probe-errors-this-start.txt probe-errors-previous-starts.txt probe-macos27-errors.txt probe-services.txt probe-storage.txt probe-buses.txt probe-acpi.txt driver-state.txt macos27-state.txt driver-kernel-log.txt driver-display.txt previous-boot-kernel-log.txt display-trace.txt display-kernel.txt display-ws.txt driver-plugin-log.txt driver-crash-window.txt collect.txt driver-update-log.txt gpu-all.txt crash-report.txt display-flicker-sample.txt sleep-wake.txt; do emit "$TASK/files/$name" || break; done
 if /usr/bin/find "$TASK/files" -maxdepth 1 -type f -print | /usr/bin/sort > "$TASK/file-list.txt"; then
     while IFS= read -r file; do
-        case "${file##*/}" in hardware-map.json|driver-state.txt|macos27-state.txt|driver-kernel-log.txt|driver-display.txt|previous-boot-kernel-log.txt|display-trace.txt|display-kernel.txt|display-ws.txt|driver-plugin-log.txt|driver-crash-window.txt|collect.txt|driver-update-log.txt) continue;; esac
+        case "${file##*/}" in hardware-map.json|findings.txt|probe-nvram-panic.txt|probe-system.txt|probe-devices.txt|probe-kexts.txt|probe-crashes.txt|probe-errors-this-start.txt|probe-errors-previous-starts.txt|probe-macos27-errors.txt|probe-services.txt|probe-storage.txt|probe-buses.txt|probe-acpi.txt|driver-state.txt|macos27-state.txt|driver-kernel-log.txt|driver-display.txt|previous-boot-kernel-log.txt|display-trace.txt|display-kernel.txt|display-ws.txt|driver-plugin-log.txt|driver-crash-window.txt|collect.txt|driver-update-log.txt|gpu-all.txt|crash-report.txt|display-flicker-sample.txt|sleep-wake.txt) continue;; esac
         emit "$file" || break
     done < "$TASK/file-list.txt"
 else warn read-failed; fi

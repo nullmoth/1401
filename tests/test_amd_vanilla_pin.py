@@ -56,6 +56,25 @@ class Pin(unittest.TestCase):
         self.assertEqual(f.urls, [kernel_patches.AMD_PINNED_URL])
         self.assertEqual(patches[0]["Comment"], "cpuid")
 
+    def test_a_gzipped_answer_is_checked_as_the_file(self):
+        # #212 #214 #216 #218: GitHub sent the file gzipped (the fetcher asks for it) and every AMD build stopped
+        import email.message, gzip as gz
+        f = Fetcher(gz.compress(PLIST))
+        h = email.message.Message(); h["Content-Encoding"] = "gzip"
+        f.resp.info = lambda: h
+        patches = self.cls(f).get_kernel_patches("AMD Vanilla Patches", kernel_patches.AMD_MASTER_URL)
+        self.assertEqual(patches[0]["Comment"], "cpuid")
+
+    def test_gzip_without_the_header_is_unpacked_too(self):
+        import gzip as gz
+        patches = self.cls(Fetcher(gz.compress(PLIST))).get_kernel_patches("AMD Vanilla Patches", kernel_patches.AMD_MASTER_URL)
+        self.assertEqual(patches[0]["Comment"], "cpuid")
+
+    def test_changed_bytes_are_refused_even_gzipped(self):
+        import gzip as gz
+        with self.assertRaisesRegex(DownloadError, "does not match the checked version"):
+            self.cls(Fetcher(gz.compress(PLIST + b" "))).get_kernel_patches("AMD Vanilla Patches", kernel_patches.AMD_MASTER_URL)
+
     def test_changed_bytes_are_refused(self):
         with self.assertRaisesRegex(DownloadError, "does not match the checked version"):
             self.cls(Fetcher(PLIST + b" ")).get_kernel_patches("AMD Vanilla Patches", kernel_patches.AMD_MASTER_URL)

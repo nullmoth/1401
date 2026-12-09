@@ -92,7 +92,7 @@ def place(out_dir, notices, nvidia=False, fetch=mirror.fetch):
         names = [n for n in names if n + ".kext" not in listed and not os.path.exists(os.path.join(kdir, n + ".kext"))]
         if not names:
             return []
-        data = fetch(PACKAGE["url"])
+        data = mirror.body(fetch(PACKAGE["url"]))
         with tempfile.TemporaryDirectory() as tmp:
             ours = _unpack(data, tmp)
             staged = os.path.join(kdir, ".nullmoth-experimental")

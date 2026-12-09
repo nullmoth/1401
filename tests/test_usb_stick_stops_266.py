@@ -1,7 +1,6 @@
 """Stick stops seen in 2.6.5 write logs: no free letter between G: and Z:, an offline stick, a stick whose drive went
 away during the EFI copy, and diskpart's letter never appearing. Each stop names what it saw and what to do. No disk is
 touched: every Windows call is replaced."""
-import os
 import unittest
 from unittest.mock import patch
 

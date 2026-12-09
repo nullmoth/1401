@@ -312,7 +312,7 @@ try:
         d = pathlib.Path(home)
         (d / "main.swift").write_text(harness)
         exe = d / "t"
-        subprocess.run(["xcrun", "swiftc", "-Onone", str(ROOT / "Sources/ReachedDesktop.swift"), str(d / "main.swift"),
+        subprocess.run(["xcrun", "swiftc", "-Onone", str(ROOT / "Sources/ReachedDesktop.swift"), str(ROOT / "Sources/Net.swift"), str(d / "main.swift"),
                         "-o", str(exe)], check=True, capture_output=True, timeout=600)
         out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120,
                              env={"HOME": str(d), "PATH": "/usr/bin:/bin"})

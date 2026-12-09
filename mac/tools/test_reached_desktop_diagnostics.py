@@ -48,7 +48,7 @@ print("aud_none=" + ReachedDesktop.audioHardwareLine(pci: hdaPci, codecs: "", nm
 with tempfile.TemporaryDirectory() as home:
     d = pathlib.Path(home)
     (d / "main.swift").write_text(stubs + checks)
-    c = subprocess.run(["xcrun", "swiftc", "-Onone", str(ROOT / "Sources/ReachedDesktop.swift"), str(d / "main.swift"),
+    c = subprocess.run(["xcrun", "swiftc", "-Onone", str(ROOT / "Sources/ReachedDesktop.swift"), str(ROOT / "Sources/Net.swift"), str(d / "main.swift"),
                         "-o", str(d / "t")], capture_output=True, text=True, timeout=600)
     out = subprocess.run([str(d / "t")], capture_output=True, text=True, timeout=60,
                          env={"HOME": str(d), "PATH": "/usr/bin:/bin"}).stdout if c.returncode == 0 else c.stderr

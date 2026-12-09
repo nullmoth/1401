@@ -36,6 +36,9 @@ for (const [name, gpus, major, extra] of [
     ['rkl', [{name:'Intel UHD 750', vendor:'8086', device:'4C8A', xe:false, supported:false}]],
     ['gcn26', [{name:'AMD Radeon R9 280X', vendor:'1002', device:'6798', gpukit:'amdgcn', supported:false}]],
     ['kepler15', [{name:'NVIDIA GTX 770', vendor:'10DE', device:'1184', gpukit:'kepler', supported:false}], 15],
+    ['gcnoclp', [{name:'AMD FirePro D300', vendor:'1002', device:'6810', gpukit:'amdgcn', supported:false}], 26, {metal:['AMD FirePro D300', 'AMD FirePro D300']}],
+    ['gcnoclpnv', [{name:'AMD FirePro D300', vendor:'1002', device:'6810', gpukit:'amdgcn', supported:false}], 26, {metal:['NVIDIA GeForce RTX 5060']}],
+    ['gcnkiton', [{name:'AMD Radeon R9 280X', vendor:'1002', device:'6798', gpukit:'amdgcn', supported:false}], 26, {metal:['AMD Radeon R9 280X'], gpukitsOn:['amdgcn']}],
     ['rplnone', [{name:'Intel UHD 770', vendor:'8086', device:'A780', xe:true, supported:false}], 0, {xeLoaded:''}],
     ['rplold', [{name:'Intel UHD 770', vendor:'8086', device:'A780', xe:true, supported:false}], 0, {xeLoaded:'0.6.1'}],
     ['rplnopkg', [{name:'Intel UHD 770', vendor:'8086', device:'A780', xe:true, supported:false}], 0, {xeLoaded:'0.8.7', xePkg:false}],
@@ -81,6 +84,10 @@ check('control: an NVIDIA-only Mac shows no experimental GPU driver', all(out['n
 check('a GCN card on macOS 26 offers its older-card kit', out['gcn26']['gk'] is False and 'AMD GCN 1-3' in out['gcn26']['gkname'], out['gcn26'])
 check('a Kepler card on macOS 15 is not offered the Kepler kit (it is for macOS 26)', out['kepler15']['gk'] is True, out['kepler15'])
 check('control: an RTX card is offered no older-card kit', out['nvidia']['gk'] is True, out['nvidia'])
+check('a card OpenCore Legacy Patcher already drives (its own Metal device, e.g. a Mac Pro D300) is offered no kit',
+      out['gcnoclp']['gk'] is True, out['gcnoclp'])
+check('  only a Metal device of the card\'s own make counts (an NVIDIA one does not hide the AMD kit)', out['gcnoclpnv']['gk'] is False, out['gcnoclpnv'])
+check('  the kit\'s own card stays when the kit is what gives the Metal device (so it can be turned off)', out['gcnkiton']['gk'] is False, out['gcnkiton'])
 check('an iGPU-only Xe Mac without WhateverXe is told to turn it on', out['rplnone']['xb'] is False and 'Turn on Intel Xe' in out['rplnone']['xbt'], out['rplnone'])
 check('... with an old WhateverXe it is told the update comes first', out['rplold']['xb'] is False and '0.6.1' in out['rplold']['xbt'] and 'updates WhateverXe' in out['rplold']['xbt'], out['rplold'])
 check('... with 0.8.7 but no graphics package it is told to install the package', out['rplnopkg']['xb'] is False and 'graphics package' in out['rplnopkg']['xbt'], out['rplnopkg'])

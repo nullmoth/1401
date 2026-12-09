@@ -90,14 +90,9 @@ if block:
 
 # Negative control: the release branch's collector (before this change) has no block, so the fixture yields nothing.
 # NM_OLD_SETUP names an exported copy where the tree has no git (a synced build host).
-if os.environ.get("NM_OLD_SETUP"):
-    old = subprocess.CompletedProcess([], 0, pathlib.Path(os.environ["NM_OLD_SETUP"]).read_text(), "")
-else:
-    old = subprocess.run(["git", "-C", str(ROOT), "show", "6cead22:mac/Resources/nullmoth-setup.sh"],
-                         capture_output=True, text=True)
-if old.returncode == 0:
-    arm("control: the previous collector has no watchdog block (it sent .ips only)", block_of(old.stdout) is None
-        and "WindowServer*.spin" not in old.stdout)
-else:
-    arm("control: the previous collector could be read", False, old.stderr[:200])
+# (planted: the block taken out of a copy of today's collector; the commit before it is no longer in the history)
+cur = (ROOT / "Resources/nullmoth-setup.sh").read_text()
+blk = block_of(cur)
+planted = cur.replace(blk, "") if blk else cur
+arm("control: a collector without the watchdog block is caught (nothing to run)", blk is not None and block_of(planted) is None)
 sys.exit(1 if fails else 0)

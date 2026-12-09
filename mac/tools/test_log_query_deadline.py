@@ -1,11 +1,11 @@
 """Every bounded command in the collector stops at the run's deadline, so the watcher's 360 s kill never fires.
 
-A Ryzen 7 5825U report (10-17, batch afb9) ended with the watcher's status 124 and a partial previous-boot kernel log:
+A Ryzen 7 5825U report (batch afb9) ended with the watcher's status 124 and a partial previous-boot kernel log:
 the query was still inside its tail when the whole run was killed. With COLLECT_DEADLINE set, a query takes at most what
 is left of the run, and one that starts after the deadline is skipped and says so; the files already written stay whole.
 Exercises the production lshow/bounded helpers against an owned stalling command."""
 from pathlib import Path
-import os, re, shlex, subprocess, sys, tempfile, time, unittest
+import os, shlex, subprocess, sys, tempfile, time, unittest
 # Timings are checked against what they prove, not to the second: the suite runs these beside ~100 other tests, so a
 # shell can start a second late ("after 1 s" for a 2 s deadline). A helper that ignored the deadline would run to the
 # stub's 30 s stall and hit the 8 s subprocess timeout, so every bound below still fails it.
@@ -69,7 +69,7 @@ class Deadline(unittest.TestCase):
 
     def test_the_collection_sets_its_deadline_under_the_watchers_kill(self):
         source = (ROOT / 'Resources/nullmoth-setup.sh').read_text()
-        self.assertIn('COLLECT_DEADLINE=$(( $(date +%s) + ${NULLMOTH_COLLECT_BUDGET:-320} ))', source)
+        self.assertIn('COLLECT_DEADLINE=$(( $(date +%s) + ${NULLMOTH_COLLECT_BUDGET:-330} ))', source)
         watch = (ROOT / 'RuntimeCheck/log_watch.c').read_text()
         self.assertIn('>= 360.0', watch)
         for command in ('bounded 40 system_profiler SPDisplaysDataType', 'bounded 30 ioreg -r -c IOPCIDevice -l -w0', 'bounded 30 kmutil showloaded'):

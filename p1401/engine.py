@@ -1258,6 +1258,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                 # more processor devices in the DSDT than the MADT enables (Arrow Lake HX laptops): hide the extra ones
                 from . import acpi_cpus  # noqa: PLC0415
                 res.policy_changes += acpi_cpus.apply(os.path.abspath(acpi_dir), out_dir)
+                # AMD B550/A520: processors declared only as devices are invisible to macOS (#168)
+                res.policy_changes += acpi_cpus.apply_amd(os.path.abspath(acpi_dir), out_dir, res.hardware)
                 if policy.utbmap:
                     from . import utbmap  # noqa: PLC0415
                     res.policy_changes += utbmap.apply(out_dir, policy.utbmap)

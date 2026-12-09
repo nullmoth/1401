@@ -424,7 +424,6 @@ class ReadbackNamesTheStick(unittest.TestCase):
 
     def test_NEGATIVE_CONTROL_a_clean_readback_raises_nothing_at_all(self):
         # Without this, both arms above would pass if _write_payload simply always raised.
-        from p1401 import machine_handoff
         got = {"image": "Z:\\i.dmg", "chunklist": os.devnull, "chunks": 85}
         with patch.object(apple, "download", lambda *a, **k: got), \
                 patch.object(apple, "parse_chunklist", lambda d: [(1, b"")] * 85), \

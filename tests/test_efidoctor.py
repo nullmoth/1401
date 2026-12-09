@@ -1,7 +1,7 @@
 """efidoctor on a hand-built EFI: finds and fixes what 1401's own builds get right. Fixture files only."""
 import json, os, plistlib, tempfile, unittest
 
-from p1401 import efidoctor, nullmoth
+from p1401 import efidoctor
 
 PATH = "PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)"
 

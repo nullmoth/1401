@@ -1,7 +1,6 @@
 """setup --gpu-boost: the boost script runs as root only from a package whose SHA256SUMS verified and names the script and
 both daemon files; off and remove use the kept, root-owned copy; nothing is touched when the package is wrong."""
 import hashlib
-import os
 import pathlib
 import subprocess
 import tarfile

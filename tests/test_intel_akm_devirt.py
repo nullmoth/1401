@@ -27,6 +27,17 @@ class IntelAkm(unittest.TestCase):
         self.assertTrue(q["DevirtualiseMmio"])
         self.assertIn("bootlog-intel-akm-devirt", ch)
 
+    def test_the_first_step_carries_the_bios_checklist_too(self):
+        # 12-02..12-08: devirt on still stopped at EB.MM.AKM in 10 of 14 Intel boots, so the build that turns it on also
+        # tells the user what to set in the BIOS instead of waiting for a second failed stick.
+        cfg = {"Booter": {"Quirks": {"DevirtualiseMmio": False, "SetupVirtualMap": True}}}
+        changes = []
+        bootfix.apply(cfg, SimpleNamespace(hardware={"CPU": {"Manufacturer": "Intel"}}), [AKM_OFF], lambda *a: changes.append(a))
+        notes = [c for c in changes if c[0] == "bootlog-note"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Above 4G Decoding", notes[0][2])
+        self.assertIn("bootlog-intel-akm-devirt", [c[0] for c in changes])
+
     def test_it_already_ran_on_so_nothing_flips_and_the_user_is_told(self):
         q, ch = run("Intel", [AKM_ON], devmmio=True)
         self.assertTrue(q["DevirtualiseMmio"])

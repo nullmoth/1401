@@ -4,7 +4,6 @@ decide the same way (mac/tests/efi_rules/main.swift). tests/test_efi_rules_vecto
 python3 tools/efi_rules_vectors.py            # rewrite the file
 """
 import base64
-import copy
 import json
 import os
 import plistlib

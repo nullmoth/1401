@@ -3,6 +3,21 @@
 Each release also bundles the NVIDIA driver and Mac app of the same version; see the
 [driver changelog](https://github.com/nullmoth/nvidia-macos-driver/blob/main/CHANGELOG.md).
 
+## 3.4
+1401 for Windows, the Mac app and the NVIDIA driver, all 3.4. For macOS 26 and earlier. The driver's changes are in its own changelog.
+- Install, update and removal show each line as it happens, with how long the step has run. The window used to stay empty until the end.
+- Send logs: one whole-machine report with findings, every collected file goes up, only what is new since the last send is sent, and "Clear my old reports" removes earlier sends. Every account name, full name, Wi-Fi network and email address is redacted, on Windows and on the Mac.
+- USB sticks: the writer follows a stick that Windows renumbers instead of stopping; the stick health test gives a slow or refusing block the same recovery as the erase before turning a stick away (good sticks were refused on 3.2 and 3.3).
+- Full installer: the mount step comes first wherever the Recovery command is shown (#222). An Apple recovery download refused with 403 says what a full installer does and does not replace.
+- AMD B550 and A520 boards: the build declares the board's processors for macOS, from that PC's own ACPI tables.
+- Intel boards that need DevirtualiseMmio get the BIOS checklist with that build.
+- AMD Vanilla builds check their pinned file list after GitHub's compression is undone (#212 #214 #216 #218); the experimental, VirtualSMC and GPU packages are checked against the real mirror response (#224 #225).
+- Driver settings save again (#220). The GPU kit, Intel Xe, RX 9070 and Ryzen power-limit switches run without a driver package (they stopped at "package not found").
+- Real Macs set up with OpenCore Legacy Patcher: an older-card kit is no longer offered for a card that already has graphics acceleration.
+- GPU firmware for AMD and Intel kits comes from NullMoth's mirror first, checked by SHA-256 (GitLab refused file-by-file downloads with HTTP 429).
+- Every network request has its own time limit, so a stalled server can no longer hang the app.
+- A report file that cannot be written or removed is logged instead of failing silently. The uninstaller logs whether the app or the boot menu started it.
+
 ## 3.3
 1401 for Windows, the Mac app and the NVIDIA driver, all 3.3. For macOS 26 and earlier. The driver's changes are in its own changelog.
 - macOS 26 can keep code signing switched on. The driver installs NMTrust, a small kernel extension that lets only the driver's own files, in the driver's own folders, past macOS's library check. After the driver has started once with it, the Mac app offers "Code signing: switch on"; that takes the three AMFI boot arguments out and turns AMFIPass off. "Switch off" puts them back, and a start where NMTrust is not working switches it off by itself and restarts once.

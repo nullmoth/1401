@@ -158,7 +158,7 @@ def place(out_dir, notices, customization, fetch=mirror.fetch, macos=None, kept=
         listed = {str(k.get("BundlePath", "")).split("/")[-1] for k in add}
         if any(k + ".kext" in listed for k in kexts):
             return []
-        data = fetch(PACKAGE["url"])
+        data = mirror.body(fetch(PACKAGE["url"]))
         with tempfile.TemporaryDirectory() as tmp:
             ours = _unpack(data, tmp)
             staged = os.path.join(kdir, ".nullmoth-experimental-gpu")

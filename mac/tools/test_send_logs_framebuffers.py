@@ -62,13 +62,10 @@ arm("  with the properties that tell an offline or never-opened framebuffer",
     '"IOFBDependentIndex" = 0' in o and '"connected-displays" = 1' in o and '"AAPL,ndrv-dev" = Yes' in o, o)
 arm("  and without the rest", "IOFBGammaWidth" not in o and "IOFBMemorySize" not in o, o)
 
-old = subprocess.run(["git", "-C", str(ROOT), "show", "003c087:mac/Resources/nullmoth-setup.sh"], capture_output=True, text=True)
-if old.returncode == 0:
-    g = checks(old.stdout)
-    arm("negative control: the 2.8 collector (003c087) has neither the class/id census nor the family lines",
-        not g["census"] and not g["family"], str(g))
-else:
-    arm("negative control: 003c087's collector is readable", False, old.stderr)
+# Negative control (planted): the same checks on a copy without the census and the family lines report both missing
+planted = src.replace("== framebuffers", "== (removed)").replace('sender == "IOGraphicsFamily"', 'sender == "removed"')
+g = checks(planted)
+arm("negative control: a collector without the census or the family lines is caught", not g["census"] and not g["family"], str(g))
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

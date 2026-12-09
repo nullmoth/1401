@@ -1115,7 +1115,7 @@ namespace A1401
                 if (home.Length > 3) t = t.Replace(home, "%USERPROFILE%");
                 if (user.Length > 2) t = t.Replace(user, "user");
                 if (pc.Length > 2) t = t.Replace(pc, "this-pc");
-                return t;
+                return DurableReport.Clean(t);
             };
             var o = new List<string> { "1401 " + Application.ProductVersion + " build log", "error: " + clean(error), "" };
             o.AddRange(lines.Select(clean));
@@ -1198,6 +1198,11 @@ namespace A1401
                 var body = File.ReadAllBytes(file);
                 // the site refuses a "text log" with NUL bytes; OpenCore's file log can carry padding NULs at the end
                 if (sendName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) body = body.Where(b => b != 0).ToArray();
+                // Every text that leaves goes through the same redaction as the build log (accounts, full names and each
+                // part of them, Wi-Fi networks, emails, home paths, this PC's name). The stick's startup logs and the
+                // scan receipt used to go up exactly as written. A zip (the firmware tables) carries no text of ours.
+                if (sendName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || sendName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    body = new System.Text.UTF8Encoding(false).GetBytes(DurableReport.Clean(new System.Text.UTF8Encoding(false).GetString(body)));
                 string sha;
                 using (var h = System.Security.Cryptography.SHA256.Create())
                     sha = BitConverter.ToString(h.ComputeHash(body)).Replace("-", "").ToLowerInvariant();
@@ -1205,7 +1210,9 @@ namespace A1401
                 var notes = "1401 " + Application.ProductVersion + " " + what + " (sent from the app)";
                 if (notes.Length > 3900) notes = notes.Substring(0, 3900);
                 var meta = new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
-                    { "consent", true }, { "notes", notes }, { "batch", batch ?? NewBatch() } });
+                    { "consent", true }, { "notes", notes }, { "batch", batch ?? NewBatch() },
+                    // this install's random token (Reporter): the server keeps only its newest send
+                    { "reporter", Reporter.Token() } });
                 var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(meta)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
                 var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://nullmothsystems.com/api/upload");
                 req.Method = "POST"; req.ContentType = "application/octet-stream"; req.Timeout = 30000;
@@ -1632,11 +1639,24 @@ namespace A1401
                 var buttonTop = box.Bottom + 16;
                 var send = new Button { Text = Loc.T("Send"), DialogResult = DialogResult.OK, Width = 84, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
                 var cancel = new Button { Text = Loc.T("Cancel"), DialogResult = DialogResult.Cancel, Width = 84, Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+                // Clear my old reports: the server deletes every report this PC sent; the dialog stays open
+                var clear = new Button { Text = Loc.T("Clear my old reports"), AutoSize = true, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+                clear.Click += (o, e) =>
+                {
+                    clear.Enabled = false;
+                    string why;
+                    int n = Reporter.Forget(out why);
+                    MessageBox.Show(f, n >= 0 ? string.Format(Loc.T("nullmothsystems.com deleted {0} report(s) this PC sent."), n)
+                                              : Loc.T("nullmothsystems.com could not be reached: the reports there are replaced by your next send.") + (why.Length > 0 ? " (" + why + ")" : ""),
+                                    Loc.T("1401 - sending the startup logs"));
+                    clear.Enabled = true;
+                };
                 int requiredHeight = buttonTop + Math.Max(send.Height, cancel.Height) + 14;
                 f.ClientSize = new Size(520, Math.Max(380, Math.Min(640, requiredHeight)));
                 send.Left = f.ClientSize.Width - margin - send.Width - cancel.Width - 8; send.Top = f.ClientSize.Height - margin - send.Height;
                 cancel.Left = f.ClientSize.Width - margin - cancel.Width; cancel.Top = send.Top;
-                f.Controls.AddRange(new Control[] { msg, q, box, send, cancel });
+                clear.Left = margin; clear.Top = send.Top;
+                f.Controls.AddRange(new Control[] { msg, q, box, send, cancel, clear });
                 f.AcceptButton = send; f.CancelButton = cancel;
                 f.ResumeLayout(false); f.PerformLayout();
                 var r = f.ShowDialog(this);

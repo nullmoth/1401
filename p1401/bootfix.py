@@ -205,6 +205,13 @@ def apply(cfg, result, texts, change, stopped_at=""):
             quirks["DevirtualiseMmio"] = True
             change("bootlog-intel-akm-devirt", before, "DevirtualiseMmio=True",
                    "the stick's last boot found no kernel slide and stopped in boot.efi (EB.MM.AKM) with DevirtualiseMmio off")
+            # Stick logs 12-02..12-08 (29 stopped at EB.MM.AKM, 20 of them Intel laptops): across every Intel log received,
+            # "No slide values are usable" with DevirtualiseMmio on still stopped at EB.MM.AKM in 10 of 14 boots, so this
+            # step alone usually does not end the stop. The BIOS checklist rides with it on the same build, not only after
+            # a second failed stick.
+            change("bootlog-note", "", "if the next start stops at EB.MM.AKM again, it is the firmware's memory layout, not "
+                   "the stick. In the BIOS: Above 4G Decoding on, CSM off, and if there is a setting for it, a smaller iGPU "
+                   "memory size (DVMT); then send the logs", "it stopped at EB.MM.AKM with no kernel slide usable")
         else:
             change("bootlog-note", "", "this PC found no kernel slide even with the firmware's MMIO devirtualised. In the BIOS: "
                    "Above 4G Decoding on, CSM off, and if there is a setting for it, a smaller iGPU memory size (DVMT); "
