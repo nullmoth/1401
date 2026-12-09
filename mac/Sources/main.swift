@@ -9,10 +9,10 @@ import WebKit
 import UniformTypeIdentifiers
 
 struct Package {
-    static let version = "3.4"
-    static let name = "nullmoth-nvidia-3.4.tar.gz"
-    static let url = URL(string: "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4/nullmoth-nvidia-3.4.tar.gz")!
-    static let sha256 = "d7f24d22cee9d312cfdb3452efaa5c3a20a070b2c5874467b803b1cd52ba48ce"
+    static let version = "3.4.1"
+    static let name = "nullmoth-nvidia-3.4.1.tar.gz"
+    static let url = URL(string: "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4.1/nullmoth-nvidia-3.4.1.tar.gz")!
+    static let sha256 = "10919508bb2e3927e638f90b7b9e95af4aff96107fbd0821dea4c68866d55e2e"
 }
 // The AMD/Intel GPU and NPU driver (test): its own product and package, pinned like the NVIDIA driver's. An empty pin
 // means no build of it is published yet.

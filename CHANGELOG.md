@@ -3,6 +3,11 @@
 Each release also bundles the NVIDIA driver and Mac app of the same version; see the
 [driver changelog](https://github.com/nullmoth/nvidia-macos-driver/blob/main/CHANGELOG.md).
 
+## 3.4.1
+A fix release for the Mac app; 1401 for Windows and the NVIDIA driver are unchanged apart from the version.
+- Experimental drivers: when the OpenCore EFI does not carry the chosen GPU driver yet (AMD RX 7000 and RDNA 3, Navi 22/24, RDNA 2 and Vega integrated graphics, Intel Rocket Lake), the app downloads it from NullMoth's mirror, checks it against its SHA-256 and adds it. It used to stop with "build the EFI again with 1401".
+- An OpenCore config that lists AMFIPass.kext before Lilu.kext is put in the right order. Setup used to stop and ask for the config to be edited by hand.
+
 ## 3.4
 1401 for Windows, the Mac app and the NVIDIA driver, all 3.4. For macOS 26 and earlier. The driver's changes are in its own changelog.
 - Install, update and removal show each line as it happens, with how long the step has run. The window used to stay empty until the end.

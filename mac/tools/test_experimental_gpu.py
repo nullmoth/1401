@@ -75,4 +75,26 @@ check('a driver this setup switched on is switched off again', r.returncode == 0
 mut = loop.replace('*) case "$XHAD" in *,$id,*) if', '*) case ",$id," in *,$id,*) if')
 r, st = run_loop(['kbl'], [], [('Lilu', True), ('VirtualSMC', True), ('WhateverXe', True), ('NMKbdBacklight', False)], src=mut)
 check('mutant: switching off by name alone takes WhateverXe away (the arm above catches it)', st.get('WhateverXe') is False, str(st))
+# An EFI built before the GPU drivers (or by hand) gets the driver from the same package the 1401 build uses.
+pin = re.search(r'XGPU_SHA=([0-9a-f]{64})', sh)
+check('setup pins the same GPU driver package as own_gpu.py', pin is not None and f'"sha256": "{pin.group(1)}"' in own, pin and pin.group(1))
+ok_fn = sh[sh.index('  xgpu_ok() {'):]
+ok_fn = ok_fn[:ok_fn.index('; }\n') + 4]
+import hashlib
+def with_pkg(want, kexts, good=True):
+    pkg = tempfile.mkdtemp()
+    exe = os.path.join(pkg, 'Kexts/AMDRadeonRDNA3.kext/Contents/MacOS')
+    os.makedirs(exe)
+    open(os.path.join(exe, 'AMDRadeonRDNA3'), 'wb').write(b'driver')
+    open(os.path.join(pkg, 'Kexts/AMDRadeonRDNA3.kext/Contents/Info.plist'), 'w').write('<plist/>')
+    digest = hashlib.sha256(b'driver' if good else b'other').hexdigest()
+    open(os.path.join(pkg, 'SHA256SUMS'), 'w').write(f'{digest}  AMDRadeonRDNA3.kext\n')
+    stub = f'XGD=""; xgpu_pkg() {{ XGD="{pkg}"; }}\n' + ok_fn + '\nmkdir -p "$XKD"\n'
+    return run_loop(want, [], kexts, src=stub + loop)
+r, st = with_pkg(['rdna3'], [('Lilu', True)])
+check('rdna3 on an EFI without the driver: it is copied in and switched on', r.returncode == 0 and st == {'Lilu': True, 'AMDRadeonRDNA3': True}, r.stdout + r.stderr + str(st))
+r, st = with_pkg(['rdna3'], [('Lilu', True)], good=False)
+check('negative: a driver that does not match SHA256SUMS stops and leaves the config as it was', r.returncode == 3 and 'SHA-256' in r.stdout and st == {'Lilu': True}, r.stdout + str(st))
+r, st = with_pkg(['rdna3'], [('Lilu', True), ('AMDRadeonRDNA4', True)])
+check('negative: rdna3 is never added beside the RDNA 4 driver', r.returncode == 3 and 'RDNA 4' in r.stdout and 'AMDRadeonRDNA3' not in st, r.stdout + str(st))
 sys.exit(1 if fails else 0)

@@ -2023,6 +2023,17 @@ if [ -n "${EXPER:-}" ]; then
     vegaapu) echo NMVegaAPU;; rdna3) echo AMDRadeonRDNA3;; rkl) echo "WhateverXe AppleIntelTGLCompat";; esac; }
   xneeds_of() { case "$1" in kbl) echo "Lilu VirtualSMC";; hda|navi2x|rdna2i|vegaapu|rdna3|rkl) echo Lilu;; esac; }
   XKD="$(dirname "$C")/Kexts"; XSRC=/Library/NullMoth/kexts
+  # The GPU drivers come in one package, the same one the 1401 Windows build places (p1401/own_gpu.py PACKAGE, kept equal by
+  # mac/tools/test_experimental_gpu.py). An EFI built before them, or by hand, gets the driver from it here.
+  XGPU_SHA=d3ccbf75ef2e52d1679eaa68132bb78547376ccfc8e9d875fa975a8de4d76e22; XGD=""
+  xgpu_pkg() {  # download and unpack the package once; checked against its pinned SHA-256
+    [ -n "$XGD" ] && return 0
+    local d; d=$(mktemp -d) || return 1
+    curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 3 -o "$d/p.zip" "https://nullmothsystems.com/mirror/$XGPU_SHA" \
+      && [ "$(shasum -a 256 "$d/p.zip" | awk '{print $1}')" = "$XGPU_SHA" ] && ditto -x -k "$d/p.zip" "$d/x" || { rm -rf "$d"; return 1; }
+    XGD=$d/x; }
+  xgpu_ok() { local want; want=$(awk -v n="$1.kext" '$2 == n {print $1}' "$XGD/SHA256SUMS" 2>/dev/null)
+    [ -n "$want" ] && [ ! -L "$XGD/Kexts/$1.kext" ] && [ "$(shasum -a 256 "$XGD/Kexts/$1.kext/Contents/MacOS/$1" 2>/dev/null | awk '{print $1}')" = "$want" ]; }
   xcount() { local i=0; while plutil -extract "Kernel.Add.$i.BundlePath" raw -o - "$C" >/dev/null 2>&1; do i=$((i + 1)); done; echo $i; }
   xidx() { local i=0 b; while b=$(plutil -extract "Kernel.Add.$i.BundlePath" raw -o - "$C" 2>/dev/null); do [ "${b##*/}" = "$1.kext" ] && { echo $i; return; }; i=$((i + 1)); done; }
   xon() { local i; i=$(xidx "$1"); [ -n "$i" ] && [ "$(plutil -extract "Kernel.Add.$i.Enabled" raw -o - "$C" 2>/dev/null)" = true ]; }
@@ -2050,18 +2061,27 @@ if [ -n "${EXPER:-}" ]; then
     for k in $(xkext_of $id); do i=$(xidx "$k")
     case "$XWANT" in *,$id,*)
       for need in $(xneeds_of $id); do xon "$need" || { cp -p "$BKC" "$C"; stop "$k needs $need.kext loaded by OpenCore and this EFI does not load it - nothing changed"; }; done
-      if [ -z "$i" ]; then   # an EFI built before 2.9: take the driver from the installed NVIDIA driver package
-        # the GPU drivers come only from a 1401 build (own_gpu.py places them); no installed package carries them
-        case "$id" in kbl|hda) ;; *) cp -p "$BKC" "$C"; stop "this EFI does not carry $k.kext: build the EFI again with 1401, which places it switched off for this graphics card - nothing changed";; esac
-        # what goes into the EFI is loaded into the kernel: the copy comes only from a driver the installer placed
-        # (root-owned, nobody else able to write it, no link anywhere in it)
-        xtrusted() { [ -z "$(find "$1" \( -type l -o ! -user root -o -perm -002 -o -perm -020 \) -print -quit 2>/dev/null)" ]; }
-        [ -f "$XSRC/$k.kext/Contents/MacOS/$k" ] && [ ! -L "$XSRC/$k.kext" ] && xtrusted "$XSRC/$k.kext" || { cp -p "$BKC" "$C"; stop "this EFI does not carry $k.kext and the installed NVIDIA driver has none to copy; update the driver to 2.9 or build the EFI again with 1401 2.9 - nothing changed"; }
+      if [ -z "$i" ]; then   # the EFI does not carry this driver yet: copy it in, switched off, then switch it on below
+        src=$XSRC; xmin=24.0.0
+        case "$id" in
+          kbl|hda)
+            # what goes into the EFI is loaded into the kernel: the copy comes only from a driver the installer placed
+            # (root-owned, nobody else able to write it, no link anywhere in it)
+            xtrusted() { [ -z "$(find "$1" \( -type l -o ! -user root -o -perm -002 -o -perm -020 \) -print -quit 2>/dev/null)" ]; }
+            [ -f "$XSRC/$k.kext/Contents/MacOS/$k" ] && [ ! -L "$XSRC/$k.kext" ] && xtrusted "$XSRC/$k.kext" || { cp -p "$BKC" "$C"; stop "this EFI does not carry $k.kext and the installed NVIDIA driver has none to copy; update the driver to 2.9 or build the EFI again with 1401 2.9 - nothing changed"; };;
+          *)
+            # AMDRadeonRDNA3 keeps RX4Darwin's bundle identifier, so it can never sit beside the RDNA 4 driver
+            [ "$k" != AMDRadeonRDNA3 ] || [ -z "$(xidx AMDRadeonRDNA4)" ] || { cp -p "$BKC" "$C"; stop "this EFI carries the RDNA 4 driver, which cannot load beside AMDRadeonRDNA3.kext - nothing changed"; }
+            xgpu_pkg || { cp -p "$BKC" "$C"; stop "$k.kext could not be downloaded from the NullMoth mirror. Check the internet connection and try again - nothing changed"; }
+            xgpu_ok "$k" || { cp -p "$BKC" "$C"; stop "the downloaded $k.kext did not match its SHA-256 - nothing changed"; }
+            src=$XGD/Kexts
+            case "$id" in navi2x|rdna2i|vegaapu) xmin=25.0.0;; esac;;   # Lilu refuses these before Tahoe
+        esac
         [ -d "$XKD" ] || { cp -p "$BKC" "$C"; stop "the EFI has no Kexts folder beside its config - nothing changed"; }
-        rm -rf "$XKD/$k.kext.nullmoth-new"; ditto "$XSRC/$k.kext" "$XKD/$k.kext.nullmoth-new" && rm -rf "$XKD/$k.kext" && mv "$XKD/$k.kext.nullmoth-new" "$XKD/$k.kext" \
+        rm -rf "$XKD/$k.kext.nullmoth-new"; ditto "$src/$k.kext" "$XKD/$k.kext.nullmoth-new" && rm -rf "$XKD/$k.kext" && mv "$XKD/$k.kext.nullmoth-new" "$XKD/$k.kext" \
           || { rm -rf "$XKD/$k.kext.nullmoth-new"; cp -p "$BKC" "$C"; stop "could not copy $k.kext into the EFI$(ro_why "$XKD") - nothing changed"; }
         i=$(xcount)
-        plutil -insert "Kernel.Add.$i" -json "{\"Arch\":\"x86_64\",\"BundlePath\":\"$k.kext\",\"Comment\":\"NullMoth experimental driver\",\"Enabled\":false,\"ExecutablePath\":\"Contents/MacOS/$k\",\"MaxKernel\":\"\",\"MinKernel\":\"24.0.0\",\"PlistPath\":\"Contents/Info.plist\"}" "$C" \
+        plutil -insert "Kernel.Add.$i" -json "{\"Arch\":\"x86_64\",\"BundlePath\":\"$k.kext\",\"Comment\":\"NullMoth experimental driver\",\"Enabled\":false,\"ExecutablePath\":\"Contents/MacOS/$k\",\"MaxKernel\":\"\",\"MinKernel\":\"$xmin\",\"PlistPath\":\"Contents/Info.plist\"}" "$C" \
           || { rm -rf "$XKD/$k.kext"; cp -p "$BKC" "$C"; stop "could not add $k.kext to the config - nothing changed"; }
         echo "CHANGE experimental: $k.kext copied into the EFI"
       fi
@@ -2801,8 +2821,9 @@ for k in Lilu.kext AMFIPass.kext; do
 done
 for k in "${FETCH[@]+"${FETCH[@]}"}"; do fetch_kext $k "$KX"; done
 lp=$(kpos Lilu.kext); ap=$(kpos AMFIPass.kext)
-[ -n "$ap" ] && [ -n "$lp" ] && [ "$ap" -lt "$lp" ] && stop "AMFIPass.kext loads before Lilu.kext in Kernel -> Add; move it below Lilu in the config, then try again"
-NEEDAMFIPASS=$(( ${#ADDK[@]} + ${#FETCH[@]} ))
+# AMFIPass is a Lilu plugin: listed before Lilu it never loads, so it is moved to straight after Lilu
+AMFIMOVE=0; [ -n "$ap" ] && [ -n "$lp" ] && [ "$ap" -lt "$lp" ] && { AMFIMOVE=1; echo "CHANGE Kernel -> Add: move AMFIPass.kext below Lilu.kext (a Lilu plugin listed before Lilu never loads)"; }
+NEEDAMFIPASS=$(( ${#ADDK[@]} + ${#FETCH[@]} + AMFIMOVE ))
 NEEDTRUST=0
 if [ $TRUST = 1 ]; then
   ti=$(kpos NMTrust.kext)
@@ -3019,6 +3040,12 @@ if [ $DRY = 0 ]; then
     if [ $k = Lilu.kext ]; then plutil -insert Kernel.Add.0 -json "$j" "$C" || fail=1
     else plutil -insert Kernel.Add -json "$j" -append "$C" || fail=1; fi
   done
+  if [ $AMFIMOVE = 1 ]; then   # after the removal Lilu sits one place earlier, so its old index is the place straight after it
+    ap=$(kpos AMFIPass.kext); lp=$(kpos Lilu.kext)
+    if [ -n "$ap" ] && [ -n "$lp" ] && [ "$ap" -lt "$lp" ]; then
+      j=$(plutil -extract Kernel.Add.$ap json -o - "$C") && plutil -remove Kernel.Add.$ap "$C" && plutil -insert Kernel.Add.$lp -json "$j" "$C" || fail=1
+    fi
+  fi
   if [ $NEEDTRUST = 1 ]; then
     rm -rf "$KX/NMTrust.kext.nullmoth-new"
     ditto "$TRUSTK" "$KX/NMTrust.kext.nullmoth-new" && rm -rf "$KX/NMTrust.kext" && mv "$KX/NMTrust.kext.nullmoth-new" "$KX/NMTrust.kext" || fail=1

@@ -33,9 +33,9 @@ SIP_DRIVER = bytes.fromhex("430A0000")
 BOOT_ARGS = ("nvfb=1", "nvaccel=1", "nvfbheads=4", "-nvkmsnosmooth", "amfi_get_out_of_my_way=0x1", "amfi=0x80",
              "ipc_control_port_options=0")
 # Package published with the driver; the stick carries it so the Mac companion can install it offline.
-PACKAGE = {"name": "nullmoth-nvidia-3.4.tar.gz",
-           "url": "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4/nullmoth-nvidia-3.4.tar.gz",
-           "sha256": "d7f24d22cee9d312cfdb3452efaa5c3a20a070b2c5874467b803b1cd52ba48ce"}
+PACKAGE = {"name": "nullmoth-nvidia-3.4.1.tar.gz",
+           "url": "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4.1/nullmoth-nvidia-3.4.1.tar.gz",
+           "sha256": "10919508bb2e3927e638f90b7b9e95af4aff96107fbd0821dea4c68866d55e2e"}
 
 # NVIDIA's own Linux driver package. The GPU firmware the driver needs is inside it, and the NullMoth package no longer
 # carries that firmware (NVIDIA's licence): the Mac installer (package/fw_fetch.sh) reads it from this file. The stick

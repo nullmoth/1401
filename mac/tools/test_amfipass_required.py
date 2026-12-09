@@ -98,10 +98,12 @@ class AmfiPass(unittest.TestCase):
         self.assertIn("CHANGE Kernel -> Add: add Lilu.kext", out)
         self.assertIn("CHANGE Kernel -> Add: add AMFIPass.kext", out)
 
-    def test_amfipass_before_lilu_stops(self):
+    def test_amfipass_before_lilu_is_moved_not_stopped(self):
+        # the move itself runs in mac/tools/test_amfipass_order.py; here: it is a planned change, not a stop
         rc, out = run([kext("AMFIPass.kext"), kext("Lilu.kext")])
-        self.assertEqual(rc, 3, out)
-        self.assertIn("loads before Lilu.kext", out)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("move AMFIPass.kext below Lilu.kext", out)
+        self.assertIn("NEEDAMFIPASS 1", out)
 
 
 if __name__ == "__main__":

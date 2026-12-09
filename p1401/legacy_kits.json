@@ -1,19 +1,19 @@
 {
-  "version": "3.4",
-  "base": "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4/",
+  "version": "3.4.1",
+  "base": "https://github.com/nullmoth/nvidia-macos-driver/releases/download/v3.4.1/",
   "kits": {
-    "10.7": {"name": "nullmoth-nvidia-legacy-10.7-3.4.tar.gz", "sha256": "a9b3bdbe7065d3d6d6a8aef17f775255c4e4d3b7d504773a11515b9852acdddd"},
-    "10.8": {"name": "nullmoth-nvidia-legacy-10.8-3.4.tar.gz", "sha256": "5c7911b990f53e30484646efd03c7fc154f356b0789670cf8fdf49cbf52189bd"},
-    "10.9": {"name": "nullmoth-nvidia-legacy-10.9-3.4.tar.gz", "sha256": "b62c0283e9e0af7af12fa0d01e66c6eb303b7b6bb5211be5f0bd5acde2d0b68e"},
-    "10.10": {"name": "nullmoth-nvidia-legacy-10.10-3.4.tar.gz", "sha256": "1565e5ef23e5c1042d0d742bd52906822b4d9bf1c85bbab7235fe78af716c795"},
-    "10.11": {"name": "nullmoth-nvidia-legacy-10.11-3.4.tar.gz", "sha256": "4edeb5bb654e13751e62d506f4cf44dde818bc27b8d6525dd868f3739f0a293d"},
-    "10.12": {"name": "nullmoth-nvidia-legacy-10.12-3.4.tar.gz", "sha256": "9f10803f3cfd0c3858b580e2873ba9c1e777a1c1e578a594c6ea2c3d22c5cb62"},
-    "10.13": {"name": "nullmoth-nvidia-legacy-10.13-3.4.tar.gz", "sha256": "c32c2a32522cd37efa3696f27c0ed0405bcbe91d67689a71c22b51fb46d76a2c"},
-    "10.14": {"name": "nullmoth-nvidia-legacy-10.14-3.4.tar.gz", "sha256": "7da4a66aa8d7ca270085b19a99c88b13e4102dbb9ace4885e9c1fd4746aa50ce"},
-    "10.15": {"name": "nullmoth-nvidia-legacy-10.15-3.4.tar.gz", "sha256": "bc2cc7f56fb1d1704050603432f7abcd61d7a78096120f9f1d75d39d2c59f388"},
-    "11": {"name": "nullmoth-nvidia-legacy-11-3.4.tar.gz", "sha256": "80a29cc9114583e48725aeca02eb330e9a6b5d8cade0ca68d2a5a621a04ee5f7"},
-    "12": {"name": "nullmoth-nvidia-legacy-12-3.4.tar.gz", "sha256": "ecee4f700a16c0b14f157f65e2d0d8edec9bdd412154d96eb69a38dba4f01d00"},
-    "13": {"name": "nullmoth-nvidia-legacy-13-3.4.tar.gz", "sha256": "a121aeef0a0e6b0efc7d269283a6b321a3ce3bc977dbefac67f4d979f9c2e410"},
-    "14": {"name": "nullmoth-nvidia-legacy-14-3.4.tar.gz", "sha256": "198f1f1cae6975619847a4c5633fa5e9c8a83477a940a7ddd8c69ddaeae81a3a"}
+    "10.7": {"name": "nullmoth-nvidia-legacy-10.7-3.4.1.tar.gz", "sha256": "c31a8192ffb213a4bc0d36b0479c98605b6a8802289b0fdc2f9ef58e5c5624af"},
+    "10.8": {"name": "nullmoth-nvidia-legacy-10.8-3.4.1.tar.gz", "sha256": "2d1cfde94da2dbbfe731b9a6f0995f585359d561ca7430498ca5fa751c9dba65"},
+    "10.9": {"name": "nullmoth-nvidia-legacy-10.9-3.4.1.tar.gz", "sha256": "314a4f9dece511cf06b4c1c4e60b58cc02b16700693d6e6b206ae9af55464c57"},
+    "10.10": {"name": "nullmoth-nvidia-legacy-10.10-3.4.1.tar.gz", "sha256": "72582d93edf80d4e110c6184dd67192e0cd170eea0ad3257ae2c736c5c490d30"},
+    "10.11": {"name": "nullmoth-nvidia-legacy-10.11-3.4.1.tar.gz", "sha256": "2ade6462824be966e9982253b248eaa2a017abe883baed5b5928d8749f81dc3c"},
+    "10.12": {"name": "nullmoth-nvidia-legacy-10.12-3.4.1.tar.gz", "sha256": "270bca5713b6d9cad51e6947c205d6daeaed034b7cb6c44947a7ee43b276534e"},
+    "10.13": {"name": "nullmoth-nvidia-legacy-10.13-3.4.1.tar.gz", "sha256": "ec463ffeeb88b07a4b1c90546fb3db34c24eda0ff9790c31b2ed051c75596c7d"},
+    "10.14": {"name": "nullmoth-nvidia-legacy-10.14-3.4.1.tar.gz", "sha256": "babfd6e0dca2d54f54de4456c0bc122060f09194c3561b6618b73badeb0a71f4"},
+    "10.15": {"name": "nullmoth-nvidia-legacy-10.15-3.4.1.tar.gz", "sha256": "051ba9fa3f24929ed0e30030e7a9742d232e6064c96611a03c18e2bdf76115a8"},
+    "11": {"name": "nullmoth-nvidia-legacy-11-3.4.1.tar.gz", "sha256": "f90e27e8efea9b7fdf82dc6303c4235d58e3c3a647ce2b80d84059db39b9810f"},
+    "12": {"name": "nullmoth-nvidia-legacy-12-3.4.1.tar.gz", "sha256": "b918900bf872d251d245cf80e9127f797376f99660609b61cfe68f8d656b8487"},
+    "13": {"name": "nullmoth-nvidia-legacy-13-3.4.1.tar.gz", "sha256": "c6e644afc9829f14932d15691bd045f0061eb5e883af3b68b49bc28a87af0c30"},
+    "14": {"name": "nullmoth-nvidia-legacy-14-3.4.1.tar.gz", "sha256": "ffc5641b8b88fb007983dfab17b0d58d11daee7defde9055c6c93293611b4738"}
   }
 }
