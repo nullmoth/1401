@@ -4,6 +4,8 @@ Install macOS on the PC you already own: the reverse of Boot Camp. 1401 runs on 
 an OpenCore setup for it and writes a macOS install stick. It is free and open source.
 
 - Download: [releases page](https://github.com/nullmoth/1401/releases) (`1401-Windows-<version>.zip`)
+- 1401 for Mac, the app that installs and updates the NVIDIA driver on a Mac or a PC already running macOS, is on the
+  [driver's releases page](https://github.com/nullmoth/nvidia-macos-driver/releases) (`1401-Mac-<version>.dmg`)
 - Changes: [CHANGELOG.md](CHANGELOG.md)
 - Problems: [troubleshooting](docs/TROUBLESHOOTING.md)
 - How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
