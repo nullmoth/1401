@@ -640,6 +640,11 @@ def _keep_first_kext(gathering_files):
             if str(dst).lower().endswith(".kext") and os.path.exists(dst):
                 print(f"Two copies of {os.path.basename(dst)} in one download; keeping the first.")
                 return dst
+            # the engine's own shipped files (macserial) are never replaced by a download: the Windows app checks
+            # every engine file against its build manifest and refused to start after one Build (1401 #238)
+            own = getattr(gathering_files, "__file__", None)
+            if own and os.path.exists(dst) and os.path.dirname(os.path.realpath(dst)) == os.path.dirname(os.path.realpath(own)):
+                return dst
             return real.move(src, dst, *a, **kw)
     gathering_files.shutil = _Shutil()
     gathering_files._1401_keep_first = True
