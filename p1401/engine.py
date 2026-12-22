@@ -676,7 +676,17 @@ def _patient_downloads():
                 except (TimeoutError, socket.timeout, ConnectionError, http.client.IncompleteRead, urllib.error.URLError):
                     if attempt == 3:
                         raise
-                    print(f"Download stalled ({a[0] if a else ''}); retrying in {2 ** (attempt + 1)} s...")
+                    # 3.4.1: 72 people in nine days. GitHub opened the download and then stopped sending, four times
+                    # over, and the mirror was never asked: it was only tried when the request itself was refused.
+                    # A file the mirror holds is asked of the mirror next (verified there; GitHub again if it fails).
+                    from . import mirror  # noqa: PLC0415
+                    url = a[0] if a and isinstance(a[0], str) else ""
+                    if url and not mirror.preferred() and mirror.has(url):
+                        mirror.prefer()
+                        print(f"Download stalled ({url}); asking the verified NullMoth mirror for it and for the rest "
+                              "of this build.")
+                        continue
+                    print(f"Download stalled ({url}); retrying in {2 ** (attempt + 1)} s...")
                     time.sleep(2 ** (attempt + 1))
         return run
     from . import archive_download
