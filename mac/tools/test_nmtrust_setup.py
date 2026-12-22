@@ -113,6 +113,33 @@ class Step2(unittest.TestCase):
         self.assertNotIn("AMFIPASS=off", rec)
         self.assertIn("AMFIPass stays on", out)
 
+    def patched_root(self):
+        root = tempfile.mkdtemp()
+        f = pathlib.Path(root, "System/Library/PrivateFrameworks/IO80211.framework/Versions/A/IO80211")
+        f.parent.mkdir(parents=True); f.write_bytes(b"\xcf\xfa\xed\xfe")
+        return f'CS_ROOT="{root}"\n'
+
+    def test_root_patched_wifi_without_amfipass_refuses(self):
+        # driver #726: Broadcom Wi-Fi root-patched on macOS 26, "Switch code signing on", then a panic at the Apple logo
+        # ("IO80211 ... not valid for use in process: mapping process is a platform binary, but mapped file is not")
+        rc, out, cfg, rec, _, _ = self.run_("on", pre=self.patched_root(), kexts=[kext("Lilu.kext"), kext("NMTrust.kext")])
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn("system files are patched", out)
+        self.assertEqual(bootargs(cfg), f"-v nvfb=1 {AMFI}")
+        self.assertIsNone(rec)
+
+    def test_root_patched_wifi_keeps_amfipass_on(self):
+        rc, out, cfg, rec, _, _ = self.run_("on", pre=self.patched_root())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(kexts_on(cfg)["AMFIPass.kext"], True)
+        self.assertNotIn("AMFIPASS=off", rec)
+        self.assertIn("IO80211", out)
+
+    def test_control_an_unpatched_system_without_amfipass_goes_through(self):
+        rc, out, cfg, rec, _, _ = self.run_("on", pre=f'CS_ROOT="{tempfile.mkdtemp()}"\n', kexts=[kext("Lilu.kext"), kext("NMTrust.kext")])
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(bootargs(cfg), "-v nvfb=1")
+
     def test_negative_control_no_proof_changes_nothing(self):
         for kw in ({"routed": 1}, {"hashes": 0}, {"allowed": 0}, {"routed": 0, "hashes": 0, "allowed": 0}):
             rc, out, cfg, rec, _, _ = self.run_("on", **kw)

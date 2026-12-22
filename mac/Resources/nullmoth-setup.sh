@@ -1972,6 +1972,14 @@ if [ -n "${CODESIGN:-}" ]; then
         case "$a" in amfi=*|amfi_get_out_of_my_way=*|amfi_allow_any_signature=*|cs_enforcement_disable=*)
           stop "the boot arguments hold another code-signing setting ($a) that this setup did not add; take it out of the OpenCore config first. Nothing was changed";; esac
       done
+      # System files patched in place (root patches: Broadcom Wi-Fi on macOS 26 puts IO80211's program on disk, where a
+      # stock macOS keeps it only in the shared cache). Without the three arguments a platform process refuses those
+      # files and the Mac stops at the Apple logo (driver #726); only AMFIPass lets them load, so it must stay.
+      cs_patched=""; for f in /System/Library/CoreServices/OpenCore-Legacy-Patcher.plist /System/Library/PrivateFrameworks/IO80211.framework/Versions/A/IO80211; do
+        [ ! -e "${CS_ROOT:-}$f" ] || { cs_patched=$f; break; }; done
+      cs_ai=""; j=0; while p=$(get Kernel.Add.$j.BundlePath); do [ "$p" = AMFIPass.kext ] && [ "$(get Kernel.Add.$j.Enabled)" = true ] && cs_ai=$j; j=$((j+1)); done
+      [ -z "$cs_patched" ] || [ -n "$cs_ai" ] || [ -z "$cs_have" ] ||
+        stop "this Mac's system files are patched ($cs_patched) and its OpenCore does not load AMFIPass: with code signing on, macOS would stop at the Apple logo. Nothing was changed"
       if [ -z "$cs_have" ]; then ok "code signing is already on in the OpenCore config"; cleanup; echo "RESULT ok"; exit 0; fi
       cs_owned=" $( [ -f "$STATE" ] && . "$STATE" >/dev/null 2>&1; echo "${ADDED_ARGS:-}") "
       BKC="$C.nullmoth-codesign-$(date +%Y%m%d-%H%M%S)"; cp -p "$C" "$BKC" || stop "could not back up $C$(ro_why "$C")"
@@ -1984,8 +1992,8 @@ if [ -n "${CODESIGN:-}" ]; then
       # patched by OpenCore Legacy Patcher, which needs it for those files.
       ai=""; j=0; while p=$(get Kernel.Add.$j.BundlePath); do [ "$p" = AMFIPass.kext ] && [ "$(get Kernel.Add.$j.Enabled)" = true ] && ai=$j; j=$((j+1)); done
       if [ -n "$ai" ]; then
-        if oclp_real_mac || [ -e /System/Library/CoreServices/OpenCore-Legacy-Patcher.plist ]; then
-          note "AMFIPass stays on: this Mac's system files are patched by OpenCore Legacy Patcher, which needs it"
+        if oclp_real_mac || [ -n "$cs_patched" ]; then
+          note "AMFIPass stays on: this Mac's system files are patched ($([ -n "$cs_patched" ] && echo "$cs_patched" || echo "OpenCore Legacy Patcher")), which needs it"
         elif plutil -replace Kernel.Add.$ai.Enabled -bool false "$C" && plutil -lint "$C" >/dev/null; then
           echo "AMFIPASS=off" >> "$CSREC"; echo "CHANGE Kernel -> Add: turn AMFIPass.kext off (NMTrust does its job for the driver's own files only)"
         else
