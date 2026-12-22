@@ -641,10 +641,14 @@ def apply(config_path, result, policy):
 
     # SSDT-PLUG-ALT declares 64 Haswell-era Intel processors for XCPM. On a Ryzen it makes macOS count ghost CPUs and the
     # AM5 boards that load it hang right after "CoreAnalyticsHub start completed" (1401 #21: the owner's fix was to turn
-    # it off). XCPM power management is Intel-only, so an AMD machine never needs any SSDT-PLUG table.
+    # it off). XCPM power management is Intel-only. The builder's own per-machine SSDT-PLUG-ALT stays on: it is the only
+    # declaration of this PC's processors macOS can use, and AMD boards hang without it (acpi_cpus.builder_cpu_table).
     if cpu.get("Manufacturer") == "AMD":
+        from .acpi_cpus import builder_cpu_table  # noqa: PLC0415
+        acpi_dir = os.path.join(os.path.dirname(config_path), "ACPI")
         plug = [e for e in cfg.get("ACPI", {}).get("Add", []) if isinstance(e, dict) and e.get("Enabled")
-                and os.path.basename(str(e.get("Path") or "")).upper().startswith("SSDT-PLUG")]
+                and os.path.basename(str(e.get("Path") or "")).upper().startswith("SSDT-PLUG")
+                and not builder_cpu_table(os.path.join(acpi_dir, os.path.basename(str(e.get("Path") or ""))))]
         for e in plug:
             e["Enabled"] = False
         if plug:
