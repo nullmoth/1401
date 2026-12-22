@@ -19,12 +19,20 @@ git checkout -q "$WLAN_SHA"
 [ -d MacKernelSDK/.git ] || git clone --quiet https://github.com/acidanthera/MacKernelSDK.git MacKernelSDK
 echo "MacKernelSDK $(git -C MacKernelSDK rev-parse HEAD)"
 rm -rf "$D/out" "$D/stage"
-xcodebuild -project SimpleMtkWlan.xcodeproj -scheme SimpleMtkWlan -configuration Release \
-  SYMROOT="$D/out" MACOSX_DEPLOYMENT_TARGET=15.0 CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build >"$D/xcodebuild.log" 2>&1
+# Everything the build writes stays under the work dir: Xcode's default puts intermediates under the home folder, and
+# their paths end up in the binary's debug entries.
+xcodebuild -project SimpleMtkWlan.xcodeproj -scheme SimpleMtkWlan -configuration Release -derivedDataPath "$D/dd" \
+  SYMROOT="$D/out" OBJROOT="$D/obj" MACOSX_DEPLOYMENT_TARGET=15.0 CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build >"$D/xcodebuild.log" 2>&1
 KEXT=$(find "$D/out" -name SimpleMtkWlan.kext -type d | grep -vi debug | head -1)
 [ -n "$KEXT" ] || { echo "no kext built; see $D/xcodebuild.log"; exit 3; }
 mkdir -p "$D/stage/SimpleMtkWlan-$WLAN_SHA"
 cp -R "$KEXT" "$D/stage/SimpleMtkWlan-$WLAN_SHA/"
+# The hosted binary carries no debug entries, so no folder of the machine that built it. Refuse to go on otherwise.
+BIN="$D/stage/SimpleMtkWlan-$WLAN_SHA/SimpleMtkWlan.kext/Contents/MacOS/SimpleMtkWlan"
+strip -S "$BIN"
+if LC_ALL=C grep -a -q -E "/Users/|/home/|/tmp/|/private/|DerivedData" "$BIN" || LC_ALL=C grep -a -q -F -- "$D" "$BIN"; then
+  echo "the built kext still names a folder of this machine; not packaged"; exit 4
+fi
 ( cd "$D/stage" && rm -f "$D/SimpleMtkWlan-$WLAN_SHA.zip" && zip -q -r -X "$D/SimpleMtkWlan-$WLAN_SHA.zip" "SimpleMtkWlan-$WLAN_SHA" )
 ( cd "$D/src" && git archive --format=tar.gz --prefix="SimpleMtkWlan-$WLAN_SHA/" -o "$D/SimpleMtkWlan-src-$WLAN_SHA.tar.gz" "$WLAN_SHA" )
 for f in "$D/SimpleMtkWlan-$WLAN_SHA.zip" "$D/SimpleMtkWlan-src-$WLAN_SHA.tar.gz"; do

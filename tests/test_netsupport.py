@@ -238,8 +238,8 @@ class BtHashVerified(unittest.TestCase):
     def test_pinned_wlan_pin_is_the_built_artifact(self):
         # Guards the Wi-Fi pin against accidental edits: the hash/size/url of the kext 1401 built and hosts.
         self.assertEqual(netsupport.MTK_WIFI_SHA256,
-                         "da0ef98222f7d29a6e3cdde91185348b7fe8abdf5c324c5e2349295996ee18f9")
-        self.assertEqual(netsupport.MTK_WIFI_SIZE, 1822103)
+                         "874104de634ac2b0a323cdbeeb3482dd7b2d17435a0885167da9561a5b5e983e")
+        self.assertEqual(netsupport.MTK_WIFI_SIZE, 1805219)
         self.assertEqual(netsupport.MTK_WIFI_URL, "https://nullmothsystems.com/mirror/" + netsupport.MTK_WIFI_SHA256)
         # The mirror manifest must carry the same pin, or a blocked-network build could not fetch it.
         from p1401 import mirror
@@ -265,6 +265,30 @@ class OfflineMarker(unittest.TestCase):
         # An older build (no marker) must keep the previous behaviour, not stop the writer.
         with tempfile.TemporaryDirectory() as d:
             self.assertFalse(netsupport.needs_local_image(d))
+
+
+class WithdrawnBuild(unittest.TestCase):
+    """The first hosted build of the MediaTek Wi-Fi kext carried the folders it was built in, in its debug entries.
+    It is withdrawn from the mirror. Nothing may ask for it again, and the build script cannot make another."""
+    WITHDRAWN = ("da0ef98222f7d29a6e3cdde91185348b7fe8abdf5c324c5e2349295996ee18f9",)
+
+    def test_a_withdrawn_file_is_pinned_nowhere(self):
+        import glob  # noqa: PLC0415
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        named = [path for path in glob.glob(os.path.join(root, "p1401", "*.py")) + glob.glob(os.path.join(root, "p1401", "*.json"))
+                 if any(w in open(path, encoding="utf-8", errors="replace").read() for w in self.WITHDRAWN)]
+        self.assertEqual(named, [])
+        self.assertNotIn(netsupport.MTK_WIFI_SHA256, self.WITHDRAWN)
+
+    def test_the_build_script_strips_debug_entries_and_refuses_a_binary_that_names_a_folder(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        text = open(os.path.join(root, "tools", "build_mtkwlan.sh"), encoding="utf-8").read()
+        self.assertIn('strip -S "$BIN"', text)
+        self.assertIn('-derivedDataPath "$D/dd"', text)
+        self.assertIn('OBJROOT="$D/obj"', text)
+        self.assertLess(text.index('strip -S "$BIN"'), text.index("zip -q -r -X"))
+        self.assertRegex(text, r'grep -a -q -E "/Users/\|/home/\|/tmp/')
+        self.assertIn("exit 4", text)
 
 
 if __name__ == "__main__":
