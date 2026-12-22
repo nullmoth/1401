@@ -267,7 +267,23 @@ booted_part() { # the partition OpenCore started this Mac from, read from OpenCo
   local bp u d
   bp=$(nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:boot-path 2>/dev/null | cut -f2-)
   u=$(printf '%s' "$bp" | grep -oiE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
-  [ -n "$u" ] || return 1
+  if [ -z "$u" ]; then
+    # A stick written as MBR: HD(<number>,MBR,<signature>,<first block>,<blocks>) holds no partition GUID, so it never
+    # matched and finish stopped on every start with "a USB stick that is not connected now" (1401 #231). The partition
+    # is the one IOKit lists with that number, start and size; two such partitions are not guessed between.
+    local m n s z
+    m=$(printf '%s' "$bp" | grep -oiE 'HD\([0-9]+,MBR,0x[0-9a-f]+,0x[0-9a-f]+,0x[0-9a-f]+\)' | head -1)
+    [ -n "$m" ] || return 1
+    m=${m#*(}; m=${m%)}; IFS=, read -r n _ _ s z <<<"$m"
+    d=$(ioreg -r -c IOMedia -l -w0 2>/dev/null | LC_ALL=C awk -v n="$n" -v s=$((s)) -v z=$((z)) '
+      function out() { if (id == n && bsd != "" && base == s * (bs ? bs : 512) && size == z * (bs ? bs : 512)) print bsd }
+      /\+-o / { out(); id = ""; base = ""; size = ""; bsd = ""; bs = 0 }
+      /"Partition ID" = / { id = $NF } /"Base" = / { base = $NF } /"Size" = / { size = $NF }
+      /"Preferred Block Size" = / { bs = $NF } /"BSD Name" = / { bsd = $NF; gsub(/"/, "", bsd) }
+      END { out() }' | sort -u)
+    [ -n "$d" ] && [ "$(printf '%s\n' "$d" | wc -l | tr -d ' ')" = 1 ] || return 1
+    echo "$d"; return 0
+  fi
   for d in $(diskutil list | grep -oE 'disk[0-9]+s[0-9]+$' | sort -u); do
     diskutil info "$d" 2>/dev/null | grep -qi "Partition UUID: *$u" && { echo "$d"; return 0; }; done
   return 1; }
