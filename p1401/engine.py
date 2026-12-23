@@ -1153,6 +1153,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
             raise RuntimeError(legacy_off)
         mod, utils_mod = _load_engine()
         h = Headless(utils_mod, policy, echo)
+        from . import oclp_pins  # noqa: PLC0415
+        oclp_pins.register()        # four Wi-Fi files from OpenCore Legacy Patcher, at a fixed commit (their main links died)
         try:
             netsupport.register()   # MediaTek Wi-Fi/BT device IDs + kexts upstream does not carry
         except Exception as e:  # noqa: BLE001 - a networking add-on must never stop a build from starting
