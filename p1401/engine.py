@@ -709,6 +709,8 @@ def _patient_downloads():
     # outermost, so OcBinaryData gets every retry above before the build goes on without it
     from . import ocbinarydata  # noqa: PLC0415
     ocbinarydata.install(cls, gathering_files.gatheringFiles)
+    from . import gone_projects  # noqa: PLC0415
+    gone_projects.install(gathering_files.gatheringFiles)   # a removed GitHub project no longer stops the build
     fetch = _retry(cls.fetch_and_parse_content)
 
     def fetch_and_parse_content(self, resource_url, content_type=None):
@@ -1222,6 +1224,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
             if download:
                 from . import ocbinarydata  # noqa: PLC0415
                 ocbinarydata.reset()
+                from . import gone_projects  # noqa: PLC0415
+                gone_projects.reset()
                 if not o.o.gather_bootloader_kexts(o.k.kexts, mv):
                     raise RuntimeError('Dependency gathering stopped before the EFI was ready. '
                                        'Check the preceding download error and rebuild; no installable EFI was produced.')
@@ -1256,6 +1260,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                     legacy.write_marker(out_dir, policy.legacy_target)
                 from . import ocbinarydata  # noqa: PLC0415
                 res.policy_changes += ocbinarydata.apply(os.path.join(out_dir, "EFI", "OC", "config.plist"), h.notices)
+                from . import gone_projects  # noqa: PLC0415
+                h.notices.extend(gone_projects.notices())
                 _identity_and_continuity_notices(out_dir, hw, res.kexts, smbios, h)
                 community.apply_efi_drivers(os.path.join(out_dir, "EFI", "OC", "config.plist"), cust, mv, h.notices,
                                             lambda url: downloads.make_request(o.o.fetcher, url).read(),
