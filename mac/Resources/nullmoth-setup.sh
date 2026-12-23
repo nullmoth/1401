@@ -54,6 +54,17 @@ while [ $# -gt 0 ]; do case "$1" in
   --knob) KNOBS+=("$2"); shift;; --profile) PROFILE=$2; shift;; --gpu-test) GPUTEST=$2; shift;; --backlight) BACKLIGHT=$2; shift;; --hidpi) HIDPI=$2; shift;; --xe) XE=$2; shift;; --rdna4) RDNA4=$2; shift;; --gpukit) GPUKIT=$2; shift;; --hybrid) HYBRID=$2; shift;; --gpu-boost) GPUBOOST=$2; shift;; --experimental) EXPER=$2; shift;; --game-mode) GAMEMODE=$2; shift;; --code-signing) CODESIGN=$2; shift;; --ryzen-power) RYZEN=$2; shift;; --ryzen-limits) RYZENLIM=$2; shift;; --autologin-off) AUTOLOGINOFF=1;;
   *) echo "STOP unknown option $1"; echo "RESULT stop"; exit 2;; esac; shift; done
 step() { echo "STEP $*"; }; ok() { echo "OK $*"; }; note() { echo "NOTE $*"; }
+# kmutil silently leaves out a kext that is not owned by root:wheel or that others can write, and kernelmanagerd then
+# reports the whole auxiliary collection as "not all approved", which reads like a signature problem (driver #721: kexts
+# restored from a backup by an ordinary user). Named here before every collection is made; not changed, because a kext an
+# ordinary user could write is not one this setup may vouch for.
+ext_owner_notes() {
+  local k o
+  for k in "$1"/*.kext; do [ -d "$k" ] && [ ! -L "$k" ] || continue
+    o=$(stat -f '%Su:%Sg %Sp' "$k" 2>/dev/null) || continue
+    case "$o" in "root:wheel d"????-??-?) ;; *)
+      note "${k##*/} is $o, not root:wheel and closed to others: kmutil will leave it out of the collection and macOS reports that as \"not all approved\". If it is yours: sudo chown -R root:wheel '$k' && sudo chmod -R go-w '$k'";; esac
+  done; }
 KT=""
 cleanup() { for d in $MOUNTED; do diskutil unmount "$d" >/dev/null 2>&1; done; [ -n "$T" ] && rm -rf "$T"; [ -n "${KT:-}" ] && rm -rf "$KT"; [ -n "${PKGDIR:-}" ] && rm -rf "$PKGDIR"; [ -n "${TT:-}" ] && rm -rf "$TT"; }
 stop() { echo "STOP $*"; cleanup; echo "RESULT stop"; exit 1; }
@@ -2214,6 +2225,7 @@ if [ -n "${RYZEN:-}" ]; then
     [ "$1" = add ] && nv="$nv $2"; nvram_boot_args "${nv# }" || note "could not write boot-args to NVRAM or the OpenCore config"; }
   rauxkc() {
     K=/System/Library/Kernels/kernel; KA=(--allow-missing-kdk); [ -f "$K" ] && KA+=(--kernel "$K")
+    ext_owner_notes "$EXT"
     kmutil create -n aux --volume-root / "${KA[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
       -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository "$EXT" \
       -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/ryzen-kmutil.log" 2>&1; }
@@ -2290,6 +2302,7 @@ if [ -n "${HYBRID:-}" ]; then
     [ "$1" = add ] && nv="$nv $2"; nvram_boot_args "${nv# }" || note "could not write boot-args to NVRAM or the OpenCore config"; }
   hauxkc() {
     K=/System/Library/Kernels/kernel; KA=(--allow-missing-kdk); [ -f "$K" ] && KA+=(--kernel "$K")
+    ext_owner_notes "$EXT"
     kmutil create -n aux --volume-root / "${KA[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
       -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository "$EXT" \
       -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/hybrid-kmutil.log" 2>&1; }
@@ -2395,6 +2408,7 @@ if [ -n "${GPUTEST:-}" ]; then
     [ "$1" = add ] && nv="$nv $2"; nvram_boot_args "${nv# }" || note "could not write boot-args to NVRAM or the OpenCore config"; }
   auxkc() {
     K=/System/Library/Kernels/kernel; KA=(--allow-missing-kdk); [ -f "$K" ] && KA+=(--kernel "$K")
+    ext_owner_notes "$EXT"
     kmutil create -n aux --volume-root / "${KA[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
       -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository "$EXT" \
       -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/gputest-kmutil.log" 2>&1; }
@@ -2696,6 +2710,7 @@ PL
       rm -rf /Library/Extensions/NVAccel.kext && ditto "/Library/NullMoth/kexts/$MAJ/NVAccel.kext" /Library/Extensions/NVAccel.kext
       chown -R root:wheel /Library/Extensions/NV*.kext; chmod -R go-w /Library/Extensions/NV*.kext
       K=/System/Library/Kernels/kernel; KARG=(--allow-missing-kdk); [ -f "$K" ] && KARG+=(--kernel "$K")
+      ext_owner_notes /Library/Extensions
       kmutil create -n aux --volume-root / "${KARG[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
         -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository /Library/Extensions \
         -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/osupdate-kmutil.log" 2>&1
