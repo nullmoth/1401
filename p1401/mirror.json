@@ -10,9 +10,17 @@
    "sha256": "48c21aaf8e83e21220ca417351e75c98b16930f0ce311bb3f651d163bd694760",
    "size": 139466
   },
+  "https://github.com/0xFireWolf/RealtekCardReader/releases/download/v0.9.8/RealtekCardReader_0.9.8_380819f_RELEASE.zip": {
+   "sha256": "46c8bccdb1fad730b3dfd06ac1b0b986df04c3b0b5a83bd9505d7c8c927026e1",
+   "size": 135928
+  },
   "https://github.com/0xFireWolf/RealtekCardReader/releases/expanded_assets/v0.9.7": {
    "sha256": "5cbdb0d3dae2daa37715353a676eb0be9bd0fc82ef5edd606633e46de6bb4bb3",
    "size": 8609
+  },
+  "https://github.com/0xFireWolf/RealtekCardReader/releases/expanded_assets/v0.9.8": {
+   "sha256": "631c833e29361f9a5576948c35152a351a16f6ba9e47d9003c01fbfc1132ca3d",
+   "size": 12679
   },
   "https://github.com/0xFireWolf/RealtekCardReaderFriend/releases": {
    "metadata_kind": "release-tag",
@@ -24,9 +32,17 @@
    "sha256": "8fed1884e751fb1e9355604b1d047e8414b6abc986393ce7c56f32008278687c",
    "size": 11598
   },
+  "https://github.com/0xFireWolf/RealtekCardReaderFriend/releases/download/v1.0.5/RealtekCardReaderFriend_1.0.5_fd3ac4b_RELEASE.zip": {
+   "sha256": "a9916a0d68de8ceaa7bcad7d3911f7966fe2b3e514e535279cfc6f8694906c10",
+   "size": 11428
+  },
   "https://github.com/0xFireWolf/RealtekCardReaderFriend/releases/expanded_assets/v1.0.4": {
    "sha256": "79cc72fd53878bbb2a728b6fe90342787ea308ceb15ddea8bf342e2f1807e505",
    "size": 8659
+  },
+  "https://github.com/0xFireWolf/RealtekCardReaderFriend/releases/expanded_assets/v1.0.5": {
+   "sha256": "6378bf473681695bc0c88e5e5dfc079355aa83fd1d69cb05e1db00ac1b6a6ae0",
+   "size": 12741
   },
   "https://github.com/ChefKissInc/ForgedInvariant/releases": {
    "metadata_kind": "release-tag",
@@ -47,6 +63,16 @@
   "https://github.com/ChefKissInc/NootedRed/releases/expanded_assets/v0.8.10": {
    "sha256": "3253bc9162d665299d5f3b47ae9711be92872eaf1e22ae0e1c795284eafd23ff",
    "size": 19288
+  },
+  "https://github.com/ChefKissInc/SMCRadeonSensors/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "991313c216b15671dabfc27f158b885754b74feadd4ba59514eb3f5e0106c699",
+   "size": 71,
+   "source_sha256": "2dbe2068f1578133cf79be9b16667083898ba0ed6bd2d45efc440a1004430080"
+  },
+  "https://github.com/ChefKissInc/SMCRadeonSensors/releases/expanded_assets/2.4.0": {
+   "sha256": "644859c633d2cec4b865691390c73aaf4cf6a449c2ce848dad593a3329e8a862",
+   "size": 12623
   },
   "https://github.com/CloverHackyColor/IntelMausiEthernet/archive/refs/tags/3.0.3.tar.gz": {
    "sha256": "6213f5662ef6ae0c8bce3bdfa0e6bafeb6254a45484e6cc7f202b920e3938ca9",
@@ -116,6 +142,34 @@
    "sha256": "de9a4de7e3ba1a4a59c872a2526157e7a8d546917e78922773512c3e269d3003",
    "size": 40918
   },
+  "https://github.com/Ersiter/Eric-AirportItlwm/archive/refs/tags/FIX31-20261109.tar.gz": {
+   "sha256": "f048d4775bb2551553c305a132ea15b9bb43ae9a32fd6f59072ec09eb7473d54",
+   "size": 18999068
+  },
+  "https://github.com/FranciumOS-org/AirPort_RTW89/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "196370bdd0feb6f3f326a431baaf3bc45d1e130e2f374a345a7e432c2de675c2",
+   "size": 77,
+   "source_sha256": "b0a8842240cb85e376b4024dfc0328ec47de75d84ab7e4504f6c272c81b98ff6"
+  },
+  "https://github.com/FranciumOS-org/AirPort_RTW89/releases/expanded_assets/v0.8.0-BETA": {
+   "sha256": "d26b0045553d9c07bdab9cf19a395285e8d70b1aa496897a7dd7d21c005c394c",
+   "size": 12605
+  },
+  "https://github.com/FranciumOS-org/AirPort_RTW89/releases/expanded_assets/v0.8.5-BETA": {
+   "sha256": "3446dd05bab175fefd4c51fde1844cb0e4a4575b1fb841a75b891684969a2e4a",
+   "size": 12605
+  },
+  "https://github.com/JoMei9019-real/Feixiao/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "e5deb78eb99b9c66e483ce7776fc63be823df2231f46653ae1b6fa751fd4b0ca",
+   "size": 66,
+   "source_sha256": "b9b49e81065b490fd0b1c6d8dc234054106cf7733d705b2a7fdd23f9f11d1fae"
+  },
+  "https://github.com/JoMei9019-real/Feixiao/releases/expanded_assets/v1.1.0": {
+   "sha256": "c82f95bc6d5bde0ae247373288e48ed061c8308d1823aba1abdcdf3cfdcc81cf",
+   "size": 12528
+  },
   "https://github.com/Mieze/AtherosE2200Ethernet/archive/refs/tags/v2.4.0.tar.gz": {
    "sha256": "a2b239aa36105163dd73674b1696cbb108f000c8df49779fc9a0768a4d5ce4cd",
    "size": 146003
@@ -170,9 +224,17 @@
    "sha256": "5c16dc837158ee7eaec8b86dc5ea57e428db9c1966fdaf3112d36281e1e3d102",
    "size": 8589
   },
+  "https://github.com/Mieze/LucyRTL8125Ethernet/releases/expanded_assets/v1.2.4": {
+   "sha256": "f9108157914528543c7a8bbfbf2cc6b81757920147f58b8ef028345472458351",
+   "size": 8564
+  },
   "https://github.com/Mieze/RTL8111_driver_for_OS_X/archive/refs/tags/2.4.2.tar.gz": {
    "sha256": "73543e13caba91fc0bb29f47ab12036592cebdfa593dd104b9ed2760341863a0",
    "size": 450332
+  },
+  "https://github.com/Mieze/RTL8111_driver_for_OS_X/archive/refs/tags/v3.0.0.tar.gz": {
+   "sha256": "fd58ca95dc217809e1713da1932a78eb0147aec3770d020414384bd2116629c8",
+   "size": 321353
   },
   "https://github.com/Mieze/RTL8111_driver_for_OS_X/releases/download/2.4.2/RealtekRTL8111-V2.4.2.zip": {
    "sha256": "fa2a6a8435b4f7211fb503e30a2966017cf050c09e839a13e79c4a8a9cd2a8ba",
@@ -192,6 +254,10 @@
    "sha256": "7a50f9b8c776405ea537bf1c42bc7e062446fba8442aa1cfa7f2a60a966b295e",
    "size": 129719
   },
+  "https://github.com/Mieze/RTL812xLucy/releases/expanded_assets/v.1.1.4": {
+   "sha256": "f46766fb00c44b0250e6e3b53fb646b18a5a4090627405ccd771e8502a132f55",
+   "size": 8519
+  },
   "https://github.com/Mieze/RTL812xLucy/releases/expanded_assets/v1.1.1": {
    "sha256": "e6e741ce04d671d16dbf79219b664d44bad95d7d473cb0af0942213746435f7d",
    "size": 8534
@@ -207,6 +273,10 @@
   "https://github.com/OpenIntelWireless/IntelBluetoothFirmware/archive/a414375.tar.gz": {
    "sha256": "1f18216d7b8e5d042bab789a6935ad1dd75741d9a07fcf78478d13950bc65cd1",
    "size": 19363695
+  },
+  "https://github.com/RX4Darwin/AMDRadeonRDNA4.kext/releases/download/v0.4.0/AMDRadeonRDNA4-0.4.0-RELEASE.zip": {
+   "sha256": "a63d8b4123408f5148c1d9504632865a0a69bc7bdb8fc29e191d6fe09fa0e246",
+   "size": 56907926
   },
   "https://github.com/RattletraPM/GUX-RyzenXHCIFix/releases": {
    "metadata_kind": "release-tag",
@@ -246,6 +316,10 @@
    "sha256": "24712519210ff15717b96de34d0288faa30b35f9c3aca2a6c0303fa1c9787f33",
    "size": 12545
   },
+  "https://github.com/VoodooI2C/VoodooI2C/archive/3e30404.tar.gz": {
+   "sha256": "0cf6849a49a04c87c3fa7a2460182ca27cc2d7e8f2049a58a4832f4ab3a8318c",
+   "size": 710142
+  },
   "https://github.com/VoodooI2C/VoodooI2C/archive/5c0c99c.tar.gz": {
    "sha256": "bdd86f1ddd8053ed82192948928beb2e90e9ff3761481d3cdf36e2ef0b9ac8a5",
    "size": 709252
@@ -253,6 +327,10 @@
   "https://github.com/VoodooSMBus/VoodooRMI/archive/83868f0.tar.gz": {
    "sha256": "78f67b4829963df2d58c02cea553f73eb6b87f922d844ca0427c2790c009c6af",
    "size": 92770
+  },
+  "https://github.com/VoodooSMBus/VoodooRMI/archive/refs/tags/1.4.3.tar.gz": {
+   "sha256": "757329b92d09958e63fe07cf705b371b244cb4547333e7b1d993e5af565f0e38",
+   "size": 91462
   },
   "https://github.com/VoodooSMBus/VoodooSMBus/archive/8fff9b9.tar.gz": {
    "sha256": "3a695f8fec74eebd23a316c538a0af2bb10aa38f5dfba87b5a40460b83c78134",
@@ -288,6 +366,10 @@
    "sha256": "4bf430307385fad3e3b5c6ffe467788a5d76dfc23dd2d700c0dd3a4bc0c9fb43",
    "size": 1010223
   },
+  "https://github.com/acpica/acpica/releases/download/20260408/iasl-win-20260408.zip": {
+   "sha256": "121f5e4f30b1df63d09052294e4a605d4dee2dfb9599fa24af4ac6015df02b70",
+   "size": 1377409
+  },
   "https://github.com/acpica/acpica/releases/download/R2024_12_12/acpidump.exe": {
    "sha256": "9f54227f9f7dccbf1fbc652f05d342e7525d5de0861905bfef05254064a07fd4",
    "size": 148480
@@ -310,6 +392,28 @@
    "sha256": "f3e75e7b3e972f3dc6989af6f2efc6f5490c9f78bea06e4a3da221a513ae76d8",
    "size": 8567
   },
+  "https://github.com/b00t0x/WhateverXe/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "69f190b4ca45bce98f5bfbaa67c5cfa5397b6f9d540ab3f10f3999cdf3b5b411",
+   "size": 60,
+   "source_sha256": "3d4f516346db14387fa6389267cb17ad9eea8a575fdc5d8dd6616528f36c9994"
+  },
+  "https://github.com/b00t0x/WhateverXe/releases/download/0.8.6/WhateverXe-0.8.6-RELEASE.zip": {
+   "sha256": "81a1adff562bd7928cbfa6501a3ca625285474421b36ef2051fee56c63a80457",
+   "size": 2201721
+  },
+  "https://github.com/b00t0x/WhateverXe/releases/download/0.8.7/WhateverXe-0.8.7-RELEASE.zip": {
+   "sha256": "0d4de812b16fd5cce661383a40db1c064d31fcd612858a04536bd29d9d3773b9",
+   "size": 2220611
+  },
+  "https://github.com/b00t0x/WhateverXe/releases/download/0.9.0/WhateverXe-0.9.0-RELEASE.zip": {
+   "sha256": "cd360df8065b0a4a2ee360885f3b4eff20736e8a9a4dccc229e9bafc14c33e28",
+   "size": 2332586
+  },
+  "https://github.com/b00t0x/WhateverXe/releases/expanded_assets/0.9.0": {
+   "sha256": "13bc1c3fce77338baefde73d2fd20687700161cab85c42096f398e34d1e8b62c",
+   "size": 16508
+  },
   "https://github.com/blankmac/AlpsHID/releases": {
    "metadata_kind": "release-tag",
    "sha256": "9ee56a2f10c91b10465a973865f09bc68a24bd37d9498336107650d5fd68da41",
@@ -319,6 +423,10 @@
   "https://github.com/blankmac/AlpsHID/releases/expanded_assets/v1.2": {
    "sha256": "34691fee7009ffe09a5e84486b2603039b9c85254c1f2cc4792075898835ece3",
    "size": 8469
+  },
+  "https://github.com/carnations-botanica/IntelMKLFixup/archive/refs/tags/1.0.0.tar.gz": {
+   "sha256": "d8887ac052463f2f3b4d50b2680acf62c4bfc6fe021192be46998a7b1f4a9b52",
+   "size": 18832
   },
   "https://github.com/cholonam/Sinetek-rtsx/releases": {
    "metadata_kind": "release-tag",
@@ -334,9 +442,17 @@
    "sha256": "e6d21cdbdde7c3bdf94e4682d68df13cad1ef86443c6fd45456080ca7700650c",
    "size": 34787
   },
+  "https://github.com/daliansky/OS-X-USB-Inject-All/archive/refs/tags/v0.8.1.tar.gz": {
+   "sha256": "ca32edb00d09cdb407c4ef6702b8538b29a93452874b31c916f412c10b4ae4e8",
+   "size": 34786
+  },
   "https://github.com/daliansky/OS-X-USB-Inject-All/releases/download/v0.8.0/XHCI-unsupported.kext.zip": {
    "sha256": "c54279175c7a01c26eb361f4ac54ad4778f351fb57bc0f7247dc7fa7a46dff1d",
    "size": 1159
+  },
+  "https://github.com/daliansky/OS-X-USB-Inject-All/releases/download/v0.8.1/XHCI-unsupported.zip": {
+   "sha256": "e4492975e24c60ec4ea107a207a2ec7199a1efca4b843b45967eb5157a0638e7",
+   "size": 2206
   },
   "https://github.com/dortania/build-repo/releases/download/AirportBrcmFixup-a5f0628/AirportBrcmFixup-2.2.2-RELEASE.zip": {
    "sha256": "c838057c4c9cf65bca2385d6d47015e7b9196879fa304b6b5878486d4951435a",
@@ -406,6 +522,10 @@
    "sha256": "0d020ad354fc72f9143b0cc4d57335e9f3a61c9c3b1f8ccf7b332223d8a541c5",
    "size": 1316184
   },
+  "https://github.com/dortania/build-repo/releases/download/VoodooI2C-3e30404/release.zip": {
+   "sha256": "4baf801216b37f3ae697e33b13ef1d16c65e4be52a9fc55b106b6cc0a3bde359",
+   "size": 279234
+  },
   "https://github.com/dortania/build-repo/releases/download/VoodooI2C-5c0c99c/release.zip": {
    "sha256": "2347e42fb09f2386b47f4c02b265441bc5f3cf344d1ff168daed93a6b6c411e3",
    "size": 261500
@@ -466,6 +586,54 @@
    "sha256": "0fb7f993f1c74d4763e097cb65e5c2aff57fc35e0a8aa41f605c2c0225d8aca5",
    "size": 16520
   },
+  "https://github.com/hrx114514x/PC711Probe/releases/expanded_assets/v1.8.2": {
+   "sha256": "21b77614dbe1b58f16661cff88f5ad05ee89187e7823b27511e431bb75e6de18",
+   "size": 16514
+  },
+  "https://github.com/laobamac/SimpleBCM/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "2e0e58cb5ae92b3031b1668a5947ae6feac2524ce054ab9272f8b0e6ba815e70",
+   "size": 68,
+   "source_sha256": "b05e89fadee0b55ee2e25a7ca35660074256f8eaec93d7c42f3d33bfb75982c9"
+  },
+  "https://github.com/laobamac/SimpleBCM/releases/expanded_assets/v1.2.2-alpha": {
+   "sha256": "d13e2f8d5bdc0094815103d4a15865757a03257f6222dee338c240b087a64585",
+   "size": 20832
+  },
+  "https://github.com/laobamac/SimpleHDA/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "7512888ea570d7971cd6c4989e75d587f9274749bd34a141789fefca5d7fc462",
+   "size": 68,
+   "source_sha256": "5c0e11218b0e7dc4e44345f87be4a54e7e65c5f96eb53aad7232a91b3d7e6954"
+  },
+  "https://github.com/laobamac/SimpleHDA/releases/expanded_assets/v1.0.4-alpha": {
+   "sha256": "9beec56e3f8f17506b5c2bf286132d21948be600b1495295f6a9a80d209d9cae",
+   "size": 12694
+  },
+  "https://github.com/laobamac/SimpleMtkBtFw/archive/refs/tags/1.0.0.tar.gz": {
+   "sha256": "4f6e8649d79d667568673a68e46857e13fe477dccd48f4ad4819e9566ec415bb",
+   "size": 3451108
+  },
+  "https://github.com/lshbluesky/IntelBluetoothFirmware/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "aaf511b2e9181174d2e603ae2b1e37bdad980d53b0cd81cbab43a348c27dda90",
+   "size": 77,
+   "source_sha256": "e4d3c491da0a6218dbf3df67a37737039b0535eba1d046374c4ae0112931b5b0"
+  },
+  "https://github.com/lshbluesky/IntelBluetoothFirmware/releases/expanded_assets/v2.5.4": {
+   "sha256": "3857966888c240717c22bb9661162e23546ed25b4237830dfd22da5fdce616b3",
+   "size": 12635
+  },
+  "https://github.com/lzhoang2801/NativeTouchID/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "eea5575b129f715484b4de38e6409acee4acc63235c5fd295c99d751c215581c",
+   "size": 68,
+   "source_sha256": "b9d53d8fd6b0a0bc518f33791613f556a638e203efba596b72345c0768d2ac6f"
+  },
+  "https://github.com/lzhoang2801/NativeTouchID/releases/expanded_assets/1.0.0": {
+   "sha256": "dce356a35c1549f1a732fee083650be13792e4d68163eb9c7cd15361d14ca431",
+   "size": 12592
+  },
   "https://github.com/naveenkrdy/AmdTscSync/releases": {
    "metadata_kind": "release-tag",
    "sha256": "3940a1971ed07abcbe5488d26f64df8432138c98b7aff12e871fa2a89784acd4",
@@ -491,6 +659,16 @@
   "https://github.com/razvanccr/BluetoothWCN7850/releases/download/v1.0.0/BluetoothWCN7850-1.0.0.zip": {
    "sha256": "acc9c4352525163050ee7e537f5bb42bd7c03cda5b0ecabd5e9db875a1eb90bd",
    "size": 229271
+  },
+  "https://github.com/retropineaple/ForbiddenItlwm/releases": {
+   "metadata_kind": "release-tag",
+   "sha256": "54a5386255c15e4e6efad80c1383166fed84f52f21b07f42e1f6599024221f36",
+   "size": 80,
+   "source_sha256": "03ed2b9560c0f08a4366a570afbf419e7998755d2bf4ce95234a10c96b26068a"
+  },
+  "https://github.com/retropineaple/ForbiddenItlwm/releases/expanded_assets/v0.8.0-alpha.1": {
+   "sha256": "989562a3ee02a538c3746fbea5d5486a398b22901becf1ce9be9710159a0d1de",
+   "size": 41010
   },
   "https://github.com/souissiak1-maker/AirportRTW/archive/refs/tags/V2.1.0.tar.gz": {
    "sha256": "87cdc11e9c0c704f1ed934ce38fb70558b5057a6c0af69ce62c8ef7247795909",
@@ -556,6 +734,14 @@
    "sha256": "3624df9a1b5da807213761cbc5cb9b5b54398bd7c12adf2116f2a73911af8645",
    "size": 2147
   },
+  "https://github.com/watchthelight-labs/WTLI2CArrowLake/releases/download/1.2.0/LegionI2CArrowLake-1.2.0.zip": {
+   "sha256": "69a0004ac6582071f4feb0222ff51b3206cf743c31cdf0afd399013bb7d04124",
+   "size": 1282
+  },
+  "https://github.com/watchthelight-labs/WTLLegionITEKbdFix/releases/download/1.0.0/LegionITEKbdFix-1.0.0.zip": {
+   "sha256": "3624df9a1b5da807213761cbc5cb9b5b54398bd7c12adf2116f2a73911af8645",
+   "size": 2147
+  },
   "https://github.com/zhen-zen/YogaSMC/archive/refs/tags/1.5.3.tar.gz": {
    "sha256": "912dd998f03893e652e52cd23e88c3f10f4e9d7471e7ac145d3744c18b964646",
    "size": 392707
@@ -600,13 +786,13 @@
    "sha256": "7ec44e7e2651df42bb8864a8d6d3318512c84ee9f826f44e162bee96d088ece7",
    "size": 155266
   },
+  "https://nullmothsystems.com/mirror/874104de634ac2b0a323cdbeeb3482dd7b2d17435a0885167da9561a5b5e983e": {
+   "sha256": "874104de634ac2b0a323cdbeeb3482dd7b2d17435a0885167da9561a5b5e983e",
+   "size": 1805219
+  },
   "https://nullmothsystems.com/mirror/d3ccbf75ef2e52d1679eaa68132bb78547376ccfc8e9d875fa975a8de4d76e22": {
    "sha256": "d3ccbf75ef2e52d1679eaa68132bb78547376ccfc8e9d875fa975a8de4d76e22",
    "size": 10415284
-  },
-  "https://nullmothsystems.com/mirror/da0ef98222f7d29a6e3cdde91185348b7fe8abdf5c324c5e2349295996ee18f9": {
-   "sha256": "da0ef98222f7d29a6e3cdde91185348b7fe8abdf5c324c5e2349295996ee18f9",
-   "size": 1822103
   },
   "https://raw.githubusercontent.com/dortania/build-repo/builds/latest.json": {
    "sha256": "96df876947bd12fc633257f5391d077e82828bd8ff618b8a5009f946f4275636",

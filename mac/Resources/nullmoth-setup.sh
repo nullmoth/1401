@@ -54,6 +54,17 @@ while [ $# -gt 0 ]; do case "$1" in
   --knob) KNOBS+=("$2"); shift;; --profile) PROFILE=$2; shift;; --gpu-test) GPUTEST=$2; shift;; --backlight) BACKLIGHT=$2; shift;; --hidpi) HIDPI=$2; shift;; --xe) XE=$2; shift;; --rdna4) RDNA4=$2; shift;; --gpukit) GPUKIT=$2; shift;; --hybrid) HYBRID=$2; shift;; --gpu-boost) GPUBOOST=$2; shift;; --experimental) EXPER=$2; shift;; --game-mode) GAMEMODE=$2; shift;; --code-signing) CODESIGN=$2; shift;; --ryzen-power) RYZEN=$2; shift;; --ryzen-limits) RYZENLIM=$2; shift;; --autologin-off) AUTOLOGINOFF=1;;
   *) echo "STOP unknown option $1"; echo "RESULT stop"; exit 2;; esac; shift; done
 step() { echo "STEP $*"; }; ok() { echo "OK $*"; }; note() { echo "NOTE $*"; }
+# kmutil silently leaves out a kext that is not owned by root:wheel or that others can write, and kernelmanagerd then
+# reports the whole auxiliary collection as "not all approved", which reads like a signature problem (driver #721: kexts
+# restored from a backup by an ordinary user). Named here before every collection is made; not changed, because a kext an
+# ordinary user could write is not one this setup may vouch for.
+ext_owner_notes() {
+  local k o
+  for k in "$1"/*.kext; do [ -d "$k" ] && [ ! -L "$k" ] || continue
+    o=$(stat -f '%Su:%Sg %Sp' "$k" 2>/dev/null) || continue
+    case "$o" in "root:wheel d"????-??-?) ;; *)
+      note "${k##*/} is $o, not root:wheel and closed to others: kmutil will leave it out of the collection and macOS reports that as \"not all approved\". If it is yours: sudo chown -R root:wheel '$k' && sudo chmod -R go-w '$k'";; esac
+  done; }
 KT=""
 cleanup() { for d in $MOUNTED; do diskutil unmount "$d" >/dev/null 2>&1; done; [ -n "$T" ] && rm -rf "$T"; [ -n "${KT:-}" ] && rm -rf "$KT"; [ -n "${PKGDIR:-}" ] && rm -rf "$PKGDIR"; [ -n "${TT:-}" ] && rm -rf "$TT"; }
 stop() { echo "STOP $*"; cleanup; echo "RESULT stop"; exit 1; }
@@ -267,7 +278,23 @@ booted_part() { # the partition OpenCore started this Mac from, read from OpenCo
   local bp u d
   bp=$(nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:boot-path 2>/dev/null | cut -f2-)
   u=$(printf '%s' "$bp" | grep -oiE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
-  [ -n "$u" ] || return 1
+  if [ -z "$u" ]; then
+    # A stick written as MBR: HD(<number>,MBR,<signature>,<first block>,<blocks>) holds no partition GUID, so it never
+    # matched and finish stopped on every start with "a USB stick that is not connected now" (1401 #231). The partition
+    # is the one IOKit lists with that number, start and size; two such partitions are not guessed between.
+    local m n s z
+    m=$(printf '%s' "$bp" | grep -oiE 'HD\([0-9]+,MBR,0x[0-9a-f]+,0x[0-9a-f]+,0x[0-9a-f]+\)' | head -1)
+    [ -n "$m" ] || return 1
+    m=${m#*(}; m=${m%)}; IFS=, read -r n _ _ s z <<<"$m"
+    d=$(ioreg -r -c IOMedia -l -w0 2>/dev/null | LC_ALL=C awk -v n="$n" -v s=$((s)) -v z=$((z)) '
+      function out() { if (id == n && bsd != "" && base == s * (bs ? bs : 512) && size == z * (bs ? bs : 512)) print bsd }
+      /\+-o / { out(); id = ""; base = ""; size = ""; bsd = ""; bs = 0 }
+      /"Partition ID" = / { id = $NF } /"Base" = / { base = $NF } /"Size" = / { size = $NF }
+      /"Preferred Block Size" = / { bs = $NF } /"BSD Name" = / { bsd = $NF; gsub(/"/, "", bsd) }
+      END { out() }' | sort -u)
+    [ -n "$d" ] && [ "$(printf '%s\n' "$d" | wc -l | tr -d ' ')" = 1 ] || return 1
+    echo "$d"; return 0
+  fi
   for d in $(diskutil list | grep -oE 'disk[0-9]+s[0-9]+$' | sort -u); do
     diskutil info "$d" 2>/dev/null | grep -qi "Partition UUID: *$u" && { echo "$d"; return 0; }; done
   return 1; }
@@ -1972,6 +1999,14 @@ if [ -n "${CODESIGN:-}" ]; then
         case "$a" in amfi=*|amfi_get_out_of_my_way=*|amfi_allow_any_signature=*|cs_enforcement_disable=*)
           stop "the boot arguments hold another code-signing setting ($a) that this setup did not add; take it out of the OpenCore config first. Nothing was changed";; esac
       done
+      # System files patched in place (root patches: Broadcom Wi-Fi on macOS 26 puts IO80211's program on disk, where a
+      # stock macOS keeps it only in the shared cache). Without the three arguments a platform process refuses those
+      # files and the Mac stops at the Apple logo (driver #726); only AMFIPass lets them load, so it must stay.
+      cs_patched=""; for f in /System/Library/CoreServices/OpenCore-Legacy-Patcher.plist /System/Library/PrivateFrameworks/IO80211.framework/Versions/A/IO80211; do
+        [ ! -e "${CS_ROOT:-}$f" ] || { cs_patched=$f; break; }; done
+      cs_ai=""; j=0; while p=$(get Kernel.Add.$j.BundlePath); do [ "$p" = AMFIPass.kext ] && [ "$(get Kernel.Add.$j.Enabled)" = true ] && cs_ai=$j; j=$((j+1)); done
+      [ -z "$cs_patched" ] || [ -n "$cs_ai" ] || [ -z "$cs_have" ] ||
+        stop "this Mac's system files are patched ($cs_patched) and its OpenCore does not load AMFIPass: with code signing on, macOS would stop at the Apple logo. Nothing was changed"
       if [ -z "$cs_have" ]; then ok "code signing is already on in the OpenCore config"; cleanup; echo "RESULT ok"; exit 0; fi
       cs_owned=" $( [ -f "$STATE" ] && . "$STATE" >/dev/null 2>&1; echo "${ADDED_ARGS:-}") "
       BKC="$C.nullmoth-codesign-$(date +%Y%m%d-%H%M%S)"; cp -p "$C" "$BKC" || stop "could not back up $C$(ro_why "$C")"
@@ -1984,8 +2019,8 @@ if [ -n "${CODESIGN:-}" ]; then
       # patched by OpenCore Legacy Patcher, which needs it for those files.
       ai=""; j=0; while p=$(get Kernel.Add.$j.BundlePath); do [ "$p" = AMFIPass.kext ] && [ "$(get Kernel.Add.$j.Enabled)" = true ] && ai=$j; j=$((j+1)); done
       if [ -n "$ai" ]; then
-        if oclp_real_mac || [ -e /System/Library/CoreServices/OpenCore-Legacy-Patcher.plist ]; then
-          note "AMFIPass stays on: this Mac's system files are patched by OpenCore Legacy Patcher, which needs it"
+        if oclp_real_mac || [ -n "$cs_patched" ]; then
+          note "AMFIPass stays on: this Mac's system files are patched ($([ -n "$cs_patched" ] && echo "$cs_patched" || echo "OpenCore Legacy Patcher")), which needs it"
         elif plutil -replace Kernel.Add.$ai.Enabled -bool false "$C" && plutil -lint "$C" >/dev/null; then
           echo "AMFIPASS=off" >> "$CSREC"; echo "CHANGE Kernel -> Add: turn AMFIPass.kext off (NMTrust does its job for the driver's own files only)"
         else
@@ -2190,6 +2225,7 @@ if [ -n "${RYZEN:-}" ]; then
     [ "$1" = add ] && nv="$nv $2"; nvram_boot_args "${nv# }" || note "could not write boot-args to NVRAM or the OpenCore config"; }
   rauxkc() {
     K=/System/Library/Kernels/kernel; KA=(--allow-missing-kdk); [ -f "$K" ] && KA+=(--kernel "$K")
+    ext_owner_notes "$EXT"
     kmutil create -n aux --volume-root / "${KA[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
       -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository "$EXT" \
       -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/ryzen-kmutil.log" 2>&1; }
@@ -2266,6 +2302,7 @@ if [ -n "${HYBRID:-}" ]; then
     [ "$1" = add ] && nv="$nv $2"; nvram_boot_args "${nv# }" || note "could not write boot-args to NVRAM or the OpenCore config"; }
   hauxkc() {
     K=/System/Library/Kernels/kernel; KA=(--allow-missing-kdk); [ -f "$K" ] && KA+=(--kernel "$K")
+    ext_owner_notes "$EXT"
     kmutil create -n aux --volume-root / "${KA[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
       -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository "$EXT" \
       -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/hybrid-kmutil.log" 2>&1; }
@@ -2371,6 +2408,7 @@ if [ -n "${GPUTEST:-}" ]; then
     [ "$1" = add ] && nv="$nv $2"; nvram_boot_args "${nv# }" || note "could not write boot-args to NVRAM or the OpenCore config"; }
   auxkc() {
     K=/System/Library/Kernels/kernel; KA=(--allow-missing-kdk); [ -f "$K" ] && KA+=(--kernel "$K")
+    ext_owner_notes "$EXT"
     kmutil create -n aux --volume-root / "${KA[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
       -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository "$EXT" \
       -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/gputest-kmutil.log" 2>&1; }
@@ -2672,6 +2710,7 @@ PL
       rm -rf /Library/Extensions/NVAccel.kext && ditto "/Library/NullMoth/kexts/$MAJ/NVAccel.kext" /Library/Extensions/NVAccel.kext
       chown -R root:wheel /Library/Extensions/NV*.kext; chmod -R go-w /Library/Extensions/NV*.kext
       K=/System/Library/Kernels/kernel; KARG=(--allow-missing-kdk); [ -f "$K" ] && KARG+=(--kernel "$K")
+      ext_owner_notes /Library/Extensions
       kmutil create -n aux --volume-root / "${KARG[@]}" -B /System/Library/KernelCollections/BootKernelExtensions.kc \
         -S /System/Library/KernelCollections/SystemKernelExtensions.kc --repository /Library/Extensions \
         -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc -z > "$ST/osupdate-kmutil.log" 2>&1

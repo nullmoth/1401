@@ -23,13 +23,16 @@ def dsdt(n, platform=True):
     return bytes(t)
 
 
-def run(dsdt_bytes, madt_bytes, hw, twice=False):
+def run(dsdt_bytes, madt_bytes, hw, twice=False, present=None):
     t = tempfile.mkdtemp()
     acpi, out = os.path.join(t, "a"), os.path.join(t, "o")
-    os.makedirs(acpi); os.makedirs(os.path.join(out, "EFI", "OC"))
+    os.makedirs(acpi); os.makedirs(os.path.join(out, "EFI", "OC", "ACPI"))
     for n, b in (("DSDT.aml", dsdt_bytes), ("APIC.aml", madt_bytes)):
         with open(os.path.join(acpi, n), "wb") as f: f.write(b)
-    with open(os.path.join(out, "EFI", "OC", "config.plist"), "wb") as f: plistlib.dump({"ACPI": {"Add": [], "Patch": []}}, f)
+    for n, b in (present or {}).items():   # tables the builder already put in the EFI, with their Add entries
+        with open(os.path.join(out, "EFI", "OC", "ACPI", n), "wb") as f: f.write(b)
+    with open(os.path.join(out, "EFI", "OC", "config.plist"), "wb") as f:
+        plistlib.dump({"ACPI": {"Add": [{"Comment": "", "Enabled": True, "Path": n} for n in present or {}], "Patch": []}}, f)
     ch = acpi_cpus.apply_amd(acpi, out, hw)
     if twice:
         acpi_cpus.apply_amd(acpi, out, hw)
@@ -64,6 +67,16 @@ class AmdB550(unittest.TestCase):
                         (B550, dsdt(12, platform=False))):
             ch, add, t = run(tbl, MADT12, hw)
             self.assertEqual((ch, add, t), ([], [], None), hw)
+
+    def test_the_builders_own_processor_table_is_not_declared_twice(self):
+        # #168 #176: the builder already made SSDT-PLUG-ALT (ZPSS/CpuPlugA) for this board and the policy pass keeps it
+        from tests.test_amd_laptop_acpi_mmio import ssdt
+        ch, add, t = run(dsdt(12), MADT12, B550, present={"SSDT-PLUG-ALT.aml": ssdt(b"ZPSS\0\0", b"CpuPlugA")})
+        self.assertEqual((ch, [e["Path"] for e in add], t), ([], ["SSDT-PLUG-ALT.aml"], None))
+        # control: some other table under that name does not stop SSDT-CPUR
+        ch, add, t = run(dsdt(12), MADT12, B550, present={"SSDT-PLUG-ALT.aml": ssdt(b"ACDT  ", b"CpuPlugA")})
+        self.assertEqual([c["rule"] for c in ch], [acpi_cpus.AMD_RULE])
+        self.assertIsNotNone(t)
 
     def test_a_second_build_adds_no_second_entry(self):
         _, add, _ = run(dsdt(12), MADT12, B550, twice=True)

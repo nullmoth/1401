@@ -77,8 +77,10 @@ MEDIATEK_WIFI_KEXT_IDS = ["14C3-7961", "14C3-0608", "14C3-7922"]
 # SimpleMtkWlan GPL-2.0, SimpleMtkBtFw GPL-3.0 - both redistributable.
 MTK_WIFI_COMMIT = "37ba676ad18273b7e622ec6db45afc25db238109"
 MTK_WIFI_MKSDK_COMMIT = "3f750085caa17ec3a7880f11c11bf4f48cd6a164"
-MTK_WIFI_SHA256 = "da0ef98222f7d29a6e3cdde91185348b7fe8abdf5c324c5e2349295996ee18f9"
-MTK_WIFI_SIZE = 1822103
+# The same build with its debug entries stripped (they named the folders it was built in). Every code and data
+# section and both symbol lists are identical to the first hosted build, which is withdrawn from the mirror.
+MTK_WIFI_SHA256 = "874104de634ac2b0a323cdbeeb3482dd7b2d17435a0885167da9561a5b5e983e"
+MTK_WIFI_SIZE = 1805219
 MTK_WIFI_URL = "https://nullmothsystems.com/mirror/" + MTK_WIFI_SHA256
 MTK_WIFI_SRC_SHA256 = "3109381a2db4a9d77053bbc0fe86079c7f45382be8e8c4378012c07be5cd49fa"
 MTK_WIFI_SRC_SIZE = 3074903

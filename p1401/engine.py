@@ -640,6 +640,11 @@ def _keep_first_kext(gathering_files):
             if str(dst).lower().endswith(".kext") and os.path.exists(dst):
                 print(f"Two copies of {os.path.basename(dst)} in one download; keeping the first.")
                 return dst
+            # the engine's own shipped files (macserial) are never replaced by a download: the Windows app checks
+            # every engine file against its build manifest and refused to start after one Build (1401 #238)
+            own = getattr(gathering_files, "__file__", None)
+            if own and os.path.exists(dst) and os.path.dirname(os.path.realpath(dst)) == os.path.dirname(os.path.realpath(own)):
+                return dst
             return real.move(src, dst, *a, **kw)
     gathering_files.shutil = _Shutil()
     gathering_files._1401_keep_first = True
@@ -671,7 +676,17 @@ def _patient_downloads():
                 except (TimeoutError, socket.timeout, ConnectionError, http.client.IncompleteRead, urllib.error.URLError):
                     if attempt == 3:
                         raise
-                    print(f"Download stalled ({a[0] if a else ''}); retrying in {2 ** (attempt + 1)} s...")
+                    # 3.4.1: 72 people in nine days. GitHub opened the download and then stopped sending, four times
+                    # over, and the mirror was never asked: it was only tried when the request itself was refused.
+                    # A file the mirror holds is asked of the mirror next (verified there; GitHub again if it fails).
+                    from . import mirror  # noqa: PLC0415
+                    url = a[0] if a and isinstance(a[0], str) else ""
+                    if url and not mirror.preferred() and mirror.has(url):
+                        mirror.prefer()
+                        print(f"Download stalled ({url}); asking the verified NullMoth mirror for it and for the rest "
+                              "of this build.")
+                        continue
+                    print(f"Download stalled ({url}); retrying in {2 ** (attempt + 1)} s...")
                     time.sleep(2 ** (attempt + 1))
         return run
     from . import archive_download
@@ -694,6 +709,8 @@ def _patient_downloads():
     # outermost, so OcBinaryData gets every retry above before the build goes on without it
     from . import ocbinarydata  # noqa: PLC0415
     ocbinarydata.install(cls, gathering_files.gatheringFiles)
+    from . import gone_projects  # noqa: PLC0415
+    gone_projects.install(gathering_files.gatheringFiles)   # a removed GitHub project no longer stops the build
     fetch = _retry(cls.fetch_and_parse_content)
 
     def fetch_and_parse_content(self, resource_url, content_type=None):
@@ -1136,6 +1153,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
             raise RuntimeError(legacy_off)
         mod, utils_mod = _load_engine()
         h = Headless(utils_mod, policy, echo)
+        from . import oclp_pins  # noqa: PLC0415
+        oclp_pins.register()        # four Wi-Fi files from OpenCore Legacy Patcher, at a fixed commit (their main links died)
         try:
             netsupport.register()   # MediaTek Wi-Fi/BT device IDs + kexts upstream does not carry
         except Exception as e:  # noqa: BLE001 - a networking add-on must never stop a build from starting
@@ -1207,6 +1226,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
             if download:
                 from . import ocbinarydata  # noqa: PLC0415
                 ocbinarydata.reset()
+                from . import gone_projects  # noqa: PLC0415
+                gone_projects.reset()
                 if not o.o.gather_bootloader_kexts(o.k.kexts, mv):
                     raise RuntimeError('Dependency gathering stopped before the EFI was ready. '
                                        'Check the preceding download error and rebuild; no installable EFI was produced.')
@@ -1241,6 +1262,8 @@ def build(report_path, acpi_dir, out_dir, policy=None, echo=False, download=True
                     legacy.write_marker(out_dir, policy.legacy_target)
                 from . import ocbinarydata  # noqa: PLC0415
                 res.policy_changes += ocbinarydata.apply(os.path.join(out_dir, "EFI", "OC", "config.plist"), h.notices)
+                from . import gone_projects  # noqa: PLC0415
+                h.notices.extend(gone_projects.notices())
                 _identity_and_continuity_notices(out_dir, hw, res.kexts, smbios, h)
                 community.apply_efi_drivers(os.path.join(out_dir, "EFI", "OC", "config.plist"), cust, mv, h.notices,
                                             lambda url: downloads.make_request(o.o.fetcher, url).read(),

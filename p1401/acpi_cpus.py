@@ -168,7 +168,30 @@ def amd_plan(dsdt, madt, hardware):
     return sorted({x["uid"] for x in devs if x["uid"] in on})
 
 
+def builder_cpu_table(path):
+    """True for the upstream builder's own SSDT-PLUG-ALT (OEM ZPSS, table CpuPlugA): made from this PC's DSDT, it declares
+    the board's ACPI0007 processor devices as Processor objects. AM5, B550 and AMD laptops hang after "CoreAnalyticsHub
+    start completed" without it (1401 #162 #176 #178 #197 #206 #226); the static Intel template (#21) is not this table."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(24)
+    except OSError:
+        return False
+    return head[:4] == b"SSDT" and head[10:16].rstrip(b"\0 ") == b"ZPSS" and head[16:24] == b"CpuPlugA"
+
+
 def apply_amd(acpi_dir, out_dir, hardware):
+    cfgp = os.path.join(out_dir, "EFI", "OC", "config.plist")
+    try:
+        with open(cfgp, "rb") as fh:
+            present = plistlib.load(fh).get("ACPI", {}).get("Add", [])
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        present = []
+    # the builder's per-machine table already declares these processors; a second table would declare each one twice
+    if any(isinstance(e, dict) and e.get("Enabled") and builder_cpu_table(
+            os.path.join(out_dir, "EFI", "OC", "ACPI", os.path.basename(str(e.get("Path") or "")))) for e in present):
+        return []
+
     def read(*names):
         p = next((os.path.join(acpi_dir, f) for f in sorted(os.listdir(acpi_dir)) if f.upper() in names), None)
         return open(p, "rb").read(8 * 1024 * 1024) if p else None
@@ -188,7 +211,6 @@ def apply_amd(acpi_dir, out_dir, hardware):
     with open(tmp, "wb") as fh:
         fh.write(table)
     os.replace(tmp, os.path.join(acpi_out, AMD_TABLE))
-    cfgp = os.path.join(out_dir, "EFI", "OC", "config.plist")
     with open(cfgp, "rb") as fh:
         cfg = plistlib.load(fh)
     add = cfg.setdefault("ACPI", {}).setdefault("Add", [])

@@ -3,6 +3,42 @@
 Each release also bundles the NVIDIA driver and Mac app of the same version; see the
 [driver changelog](https://github.com/nullmoth/nvidia-macos-driver/blob/main/CHANGELOG.md).
 
+## 3.4.2
+A fix release for 1401 for Windows and the Mac app. The NVIDIA driver is unchanged and stays 3.4.1: the app installs
+that package.
+
+Building the startup files:
+- 1401 for Windows no longer refuses to start after one Build. A download during the build replaced `macserial.exe`, a
+  file the app ships and checks, so the next start said "changed: ...Scripts/macserial.exe" and only unpacking the
+  zip again helped. A download never replaces a shipped file now (1401 #238).
+- A driver whose GitHub project was removed no longer stops the build with "returned HTTP 404". Four projects were
+  removed in December (two Realtek card-reader drivers, the Feixiao Realtek Wi-Fi driver, the Realtek Bluetooth
+  firmware loader): each now comes from one exact file, from its author's own project or from NullMoth's mirror. If
+  another project disappears, its driver is left out with a notice that says which part of the PC it was for; only a
+  driver macOS cannot start without stops the build, and the message names it.
+- NullEthernet is left out with a notice instead of stopping the build with HTTP 410: its only download was deleted
+  by its host.
+- Four Wi-Fi files from OpenCore Legacy Patcher (IOSkywalkFamily, IO80211FamilyLegacy, AirPortBrcmNIC-Tahoe,
+  AirPortAtheros40-Tahoe) are fetched from one fixed commit of that project and checked by SHA-256. Their links
+  answered HTTP 404 after that project renamed the files, which stopped every build for a legacy Broadcom or
+  Atheros Wi-Fi card on macOS 15 and 26.
+- A download that GitHub starts and then stops sending is asked of NullMoth's mirror next. Before, the app retried
+  GitHub four times and gave up; the mirror was only tried when GitHub refused the request outright.
+- The mirror list holds 42 more files, each checked on the server.
+- MediaTek Wi-Fi (the experimental SimpleMtkWlan driver): the hosted build was replaced by one with its debug entries
+  stripped; the driver's code is the same.
+- AMD: the builder's own per-machine power table (SSDT-PLUG-ALT) stays on; only static SSDT-PLUG templates are
+  switched off (1401 #162 #175 #176 #178 #197 #206 #221 #226).
+
+The Mac app:
+- "Finish" no longer stops with "a USB stick that is not connected now" when the stick is plugged in and was written
+  with an MBR partition table (1401 #231).
+- Turning code signing back on is refused on a Mac whose system files are root-patched unless its OpenCore loads
+  AMFIPass; Broadcom Wi-Fi on macOS 26 stopped at the Apple logo otherwise (driver #726).
+- Before an auxiliary kernel collection is made, a kext in /Library/Extensions that is not owned by root:wheel, or
+  that others can write, is named with the command that fixes it. macOS leaves such a kext out silently and the
+  start then reports "not all approved" (driver #721).
+
 ## 3.4.1
 A fix release for the Mac app; 1401 for Windows and the NVIDIA driver are unchanged apart from the version.
 - Experimental drivers: when the OpenCore EFI does not carry the chosen GPU driver yet (AMD RX 7000 and RDNA 3, Navi 22/24, RDNA 2 and Vega integrated graphics, Intel Rocket Lake), the app downloads it from NullMoth's mirror, checks it against its SHA-256 and adds it. It used to stop with "build the EFI again with 1401".
