@@ -3,7 +3,7 @@
   "baseline_sha256": "74f14c45054857c67899ebf64198eed709e126ccf3ed80ad7366be85c8a7d7c2",
   "driver_release": "v3.4.1",
   "mac_asset": "1401-Mac-3.4.2.zip",
-  "mac_sha256": "3cde308cd6775bc636e959a364ba0a80c2c7967d72c503a3c7fa7dab10d3fbff",
+  "mac_sha256": "186523ccdba2856d8f3f970f405b8ffc70b018af57ed1f2051c604a0c09e71f9",
   "opencore_url": "https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip",
   "opencore_sha256": "2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b",
   "fixture_slug": "optiplex-5050-micro",
