@@ -39,6 +39,7 @@ TESTER_ONLY = {
     "nvfbderived": "adds refresh modes derived from the panel's own timings (#478); opt-in for testers while the modes are checked on more monitors",
     "nvfbhz": "starts the display at the highest checked refresh rate at or below N instead of the EDID-preferred one (#93); set by hand for a monitor that starts at the wrong rate",
     "nvrmbar1grow": "uses the fallback BAR1 range when a card's BAR1 must grow, even below 4 GB (#489); opt-in for testers on boards whose firmware leaves BAR1 small",
+    "nvrmturingrebar": "opt-in Turing SIZE_OVERRIDE (0x610) Resizable BAR unlock up to 8 GB (credit: Scorpion's ReBAR / Wallsy19/scorpions-rebar); off by default for testers on GTX 16 / RTX 20 cards with Above 4G Decoding",
     "nvrmbarmap": "0 turns the BAR mapping ownership check's refusals into log lines; a field valve for diagnosis, never a user setting because it loosens a safety check",
     "nvrmlchan": "lets ordinary processes open GPU channels on the Kepler-Pascal legacy driver (1 or 2); a bring-up valve that loosens a security check, testers only",
     "nvrmpincap": "1 refuses memory pins over the total cap instead of only counting them; a tester switch until the cap is measured on real workloads",
